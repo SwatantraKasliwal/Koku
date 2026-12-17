@@ -1,0 +1,2 @@
+# Koku
+Notepad for all 
