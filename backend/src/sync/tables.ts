@@ -169,11 +169,13 @@ export const TABLES = {
       date:        z.iso.date(),
       amount:      z.number().positive().max(999_999_999_999),
       description: text(200),
-      type:        z.enum(['income', 'expense', 'card_payment']),
+      type:        z.enum(['income', 'expense', 'card_payment', 'lent', 'borrowed', 'got_back', 'paid_back']),
       sourceId:    id,
       cardId:      id.nullable(),
-      // Income only. An app from before this existed leaves it out.
+      // An app from before these existed leaves them out.
       intoId:      id.nullable().default(null),
+      person:      text(60).nullable().default(null),
+      fromNoteId:  id.nullable().default(null),
     }),
     columns: {
       ...baseColumns,
@@ -185,6 +187,8 @@ export const TABLES = {
       sourceId:    ['source_id', 'uuid'],
       cardId:      ['card_id', 'uuid'],
       intoId:      ['into_id', 'uuid'],
+      person:      ['person', 'text'],
+      fromNoteId:  ['from_note_id', 'uuid'],
     },
   },
   day_marks: {

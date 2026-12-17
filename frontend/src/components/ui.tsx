@@ -122,7 +122,7 @@ export function Choices<T extends string | number>({ label, value, options, onCh
       {options.map(o => (
         <label key={o.value} className="flex-1">
           <input type="radio" className="peer sr-only" checked={o.value === value} onChange={() => onChange(o.value)} />
-          <span className="flex min-h-[36px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg px-2 text-center text-sm text-muted transition-colors duration-200 peer-checked:bg-thumb peer-checked:font-medium peer-checked:text-ink peer-checked:shadow-sm peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-good">
+          <span className="flex min-h-[36px] cursor-pointer items-center justify-center whitespace-nowrap rounded-lg px-1 text-center text-sm min-[360px]:px-2 text-muted transition-colors duration-200 peer-checked:bg-thumb peer-checked:font-medium peer-checked:text-ink peer-checked:shadow-sm peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-good">
             {o.label}
           </span>
         </label>
@@ -139,7 +139,7 @@ export function ToastHost() {
         <div className="pointer-events-auto flex min-h-[44px] items-center gap-2 toast rounded-xl bg-ink pl-4 pr-2 text-[15px] text-app shadow-lg">
           <span className="py-2 pr-2">{toast.message}</span>
           {toast.undo && (
-            <button className="min-h-[36px] rounded-md px-3 font-medium underline underline-offset-4" onClick={() => { toast.undo!(); hideToast(); }}>
+            <button className="min-h-[36px] shrink-0 rounded-md px-3 font-medium underline underline-offset-4" onClick={() => { toast.undo!(); hideToast(); }}>
               Undo
             </button>
           )}

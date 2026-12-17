@@ -9,6 +9,7 @@ import type { Transaction } from '@/lib/types';
 import { useConsistency } from './Consistency';
 import { Bars, Calendar, Card, MonthNav, Stat, type Cell } from './charts';
 import { Totals, TransactionLine } from './MoneyPage';
+import { LoanPanel } from './Loans';
 import { PageFrame } from './PageFrame';
 
 function Breakdown({ title, lines }: { title: string; lines: Line[] }) {
@@ -52,7 +53,7 @@ export default function MoneyAnalysis({ date }: { date: string }) {
   }, [page, month, sources]);
   const cells = new Map<string, Cell>(days.filter(d => d.txs.length).map(d => [d.date, {
     tone: 'plain', text: d.expense ? rupeesShort(d.expense) : d.income ? `+${rupeesShort(d.income)}` : '',
-    label: [d.expense && `${rupees(d.expense)} spent`, d.income && `${rupees(d.income)} received`].filter(Boolean).join(', ') || 'card bill paid',
+    label: [d.expense && `${rupees(d.expense)} spent`, d.income && `${rupees(d.income)} received`].filter(Boolean).join(', ') || 'no spending',
   }]));
   for (const d of days) if (marks.get(d.date) === 'none') cells.set(d.date, { tone: 'plain', text: '₹0', label: 'nothing spent' });
   const recent = Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5))
@@ -130,6 +131,7 @@ export default function MoneyAnalysis({ date }: { date: string }) {
             />
           </Card>
         )}
+        <LoanPanel txs={all} />
         {dues.length > 0 && (
           <Card label="Credit cards">
             <h2 className="text-sm text-muted">Credit cards, all months</h2>

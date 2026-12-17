@@ -140,6 +140,11 @@
     background: var(--margin); pointer-events: none;
   }
   .ruled { @apply flex min-h-[3rem] items-center border-b border-rule; }
+  /* The head of a part of the page: a filled band in the app's green, so it never reads as one more line. */
+  .part {
+    @apply flex min-h-[3.25rem] items-center border-y border-rule;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--good) 20%, transparent), color-mix(in srgb, var(--good) 5%, transparent));
+  }
   .gutter { @apply flex shrink-0 items-center justify-center text-xs text-muted tabular-nums; width: var(--gutter); }
 
   .writing-lines {
@@ -159,6 +164,21 @@
 }
 .sheet:focus { outline: none; }
 @media (min-width: 640px) { .sheet { margin: auto !important; border-radius: 1.5rem; } }
+
+/* A search of its own: the whole phone, a tall pane on anything wider. Solid, so typing stays quick. */
+.full {
+  width: 100%; max-width: none; height: min(100dvh, var(--room, 100dvh)); max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden;
+  background: var(--app); color: var(--ink);
+}
+.full:focus { outline: none; }
+@media (min-width: 640px) {
+  .full { width: 36rem; height: min(44rem, 84dvh); margin: 8dvh auto auto; border-radius: 1.5rem; background: var(--solid); box-shadow: 0 0 0 1px var(--line), 0 30px 80px -20px rgb(0 0 0 / .6); }
+}
+/* Covered completely on a phone: nothing under it needs drawing. */
+@media (max-width: 639px) {
+  html:has(.full[open]) main { visibility: hidden; }
+  html:has(.full[open]) main dialog { visibility: visible; }
+}
 
 button { -webkit-tap-highlight-color: transparent; }
 .skeleton { border-radius: .375rem; background: var(--raised); }
@@ -194,6 +214,7 @@ button { -webkit-tap-highlight-color: transparent; }
   @starting-style { .bar { width: 0 !important; } }
   .skeleton { animation: breathe 1.2s ease-in-out infinite alternate; }
 
+  .full[open] { animation: rise .18s ease-out; }
   .sheet[open] { animation: sheet .3s cubic-bezier(.2, .9, .2, 1); }
   .sheet[open]::backdrop { animation: fade .25s; }
   .sheet-out[open] { animation: sheet .17s ease-in reverse forwards; }
@@ -223,9 +244,10 @@ button { -webkit-tap-highlight-color: transparent; }
 @keyframes stroke { from { stroke-dashoffset: 1; opacity: 0; } 12% { opacity: 1; } }
 @keyframes letter { from { opacity: 0; transform: translateY(14px); } }
 
-/* While a food is being looked up, its matches need the room more than the totals do. */
-main:has([data-matching]) .pinned { position: static; }
-
 /* With the keyboard up there is no room for a pinned summary; a line being typed stays. */
-@media (max-height: 600px) { .pinned:not(:has(form)) { position: static; } }
-@media (max-height: 420px) { .pinned { position: static !important; } }
+/* 'relative', not 'static': the fade behind it must stay tied to it, or it covers the whole page. */
+@media (max-height: 600px) { .pinned:not(:has(form)) { position: relative; } }
+@media (max-height: 420px) { .pinned:not(.offer) { position: relative !important; } }
+/* The offer in a note is about the line being typed, so it stays in sight, and the line above it. */
+@media (max-height: 280px) { .offer { position: relative !important; } }
+html:has(.offer) { scroll-padding-bottom: 11rem; }

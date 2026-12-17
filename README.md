@@ -87,6 +87,15 @@ while a bill is unpaid, the app asks once a day; *Paid* records a card bill.
 Income names where it was put. Paid back to a card (a refund, cashback), it is income and also
 lowers what the card is owed: this cycle's spending first, then the bill.
 
+**Loans.** Lent, borrowed, got back and paid back are transactions of their own. They count as
+neither income nor expense, and add up to a balance per person (`frontend/src/lib/loans.ts`). A
+written note is read line by line for them; the words, by language, are in
+`frontend/src/lib/loanWords.ts`. Nothing is recorded unasked: the note offers it, the user picks
+the account. The transaction keeps the note's id, and a line that changes later offers an update.
+
+**Search.** One index over everything on the device (`frontend/src/lib/search.ts`), so it works
+offline. Figures on top are totals of all that matched, not only of what is listed.
+
 ## Releasing
 
 Raise `version` in both `package.json` files, add an entry at the top of

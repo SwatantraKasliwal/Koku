@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { insert, getRows, useRows } from './store.ts';
-import { addDays, longDate, monthOnly, monthStart, today } from './dates.ts';
+import { addDays, firstOpenDay, longDate, monthOnly, monthStart, today } from './dates.ts';
+import { go } from './route.ts';
 import { sumDay } from './nutrition.ts';
 import type { FoodEntry, Macros, Note, NutritionProfile, SupplementLog, Transaction } from './types.ts';
 
@@ -8,6 +9,8 @@ import type { FoodEntry, Macros, Note, NutritionProfile, SupplementLog, Transact
 // and transactions off a note per month; those notes are made when first written to.
 
 type Tracker = 'calorie' | 'money';
+/** For dates and ids: many times faster than localeCompare. */
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const pageDate = (type: Tracker, date: string) => (type === 'money' ? monthStart(date) : date);
 
 /** An id that says which day it is for: two devices writing the same day offline agree on it. */
@@ -23,6 +26,14 @@ export function ensurePage(type: Tracker, date: string): string {
   const profile = getRows('nutrition_profiles')[0];
   const targets = type === 'calorie' && profile ? targetsOf(profile) : null;
   return insert('notes', { type, title: '', content: '', date: day, targets }, dayId(PAGE_ID[type], day)).id;
+}
+
+/** A tracker on that day: its page while the day can be changed, else its analysis. */
+export function openOn(type: Tracker, date: string) {
+  const earliest = type === 'money' ? monthStart(firstOpenDay()) : firstOpenDay();
+  go(date >= earliest && date <= today()
+    ? { open: type, date: date === today() ? undefined : date }
+    : { open: type, analysis: true, date });
 }
 
 export const TITLE = {
@@ -80,13 +91,15 @@ export function useTransactions(): Transaction[] {
   return useMemo(() => {
     const live = new Set(notes.map(n => n.id));
     return txs.filter(t => live.has(t.noteId))
-      .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+      .sort((a, b) => byText(a.date, b.date) || byText(a.createdAt, b.createdAt));
   }, [notes, txs]);
 }
 
 /** Text a date can be searched by: "17 december 2026", "yesterday". */
 export function dateWords(iso: string): string {
+  let long = spelled.get(iso);
+  if (!long) spelled.set(iso, long = `${iso} ${longDate(iso)}`.toLowerCase());
   const t = today();
-  const near = iso === t ? 'today' : iso === addDays(t, -1) ? 'yesterday' : '';
-  return `${iso} ${longDate(iso)} ${near}`.toLowerCase();
+  return iso === t ? `${long} today` : iso === addDays(t, -1) ? `${long} yesterday` : long;
 }
+const spelled = new Map<string, string>();

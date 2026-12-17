@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { parseLine, exactFood, resolved, ownFoods, isConfident, localSuggestions, foodKey, highlight, lineText, mergePortions, sameDish, startAmount, weighsIn } from '../src/lib/foodLine.ts';
 import { COMMON_FOODS } from '../src/lib/commonFoods.ts';
 import { computePlan, bodyError, sumDay } from '../src/lib/nutrition.ts';
+import { balances, openLoans, readLoan, readLoans } from '../src/lib/loans.ts';
+import { buildIndex, queryWords, search } from '../src/lib/search.ts';
 import { summarize, cardBalances, parseAmount, rupees, looksLikeCardBill } from '../src/lib/money.ts';
 import { runOf, toAsk, trackedDays } from '../src/lib/consistency.ts';
 import { monthFigures, niceMax, type DayFigures } from '../src/lib/analysis.ts';
@@ -306,4 +308,61 @@ test('the limit renews on one date and the bill comes on another', () => {
   assert.deepEqual(at('2027-01-07', [...txs, paid]), [300, 0, '2027-01-05', false]);
   // Billing earlier in the month than the renewal: the bill comes the month after.
   assert.equal(cardCycle({ ...card, renewalDay: 20, billingDay: 10 }, txs, '2026-12-25')!.billDate, '2027-01-10');
+});
+
+const SAID: [string, string][] = [
+['Lent 500 to Rahul','lent|500|Rahul'],['lent rahul 500','lent|500|Rahul'],['I lent ₹1,500.50 to Rahul Sharma for lunch','lent|1500.5|Rahul Sharma'],['gave 2k to mom','lent|2000|Mom'],
+['Rahul borrowed 500','lent|500|Rahul'],['Rahul borrowed 500 from me','lent|500|Rahul'],['Rahul owes me 500','lent|500|Rahul'],['Borrowed Rs. 5000 from Priya yesterday','borrowed|5000|Priya'],
+['Priya lent me 300','borrowed|300|Priya'],['I owe Amit 250','borrowed|250|Amit'],['took loan of 2 lakh from HDFC','borrowed|200000|HDFC'],['took 500 from rahul','borrowed|500|Rahul'],
+['Got 500 back from Rahul','got_back|500|Rahul'],['Rahul paid me back 500','got_back|500|Rahul'],['Rahul returned 500','got_back|500|Rahul'],['returned 500 to Rahul','paid_back|500|Rahul'],['Paid back 1.5k to Priya','paid_back|1500|Priya'],['paid Priya back 200','paid_back|200|Priya'],['Rahul paid back 200','got_back|200|Rahul'],
+['rahul ko 500 udhar diya','lent|500|Rahul'],['Rahul ko 500 diye','lent|500|Rahul'],['rahul se 500 udhar liya','borrowed|500|Rahul'],['rahul ne 500 wapas kiye','got_back|500|Rahul'],['rahul ko 500 wapas diye','paid_back|500|Rahul'],['rahul ne mujhe 500 udhar diye','borrowed|500|Rahul'],['udhar 500 diya amit ko','lent|500|Amit'],
+['राहुल को ५०० उधार दिए','lent|500|राहुल'],['राहुल से 500 रुपये उधार लिए','borrowed|500|राहुल'],['राहुल ने 500 वापस किए','got_back|500|राहुल'],
+['Le presté 500 a Juan','lent|500|Juan'],['Juan me prestó 500','borrowed|500|Juan'],['J\'ai prêté 500 à Marie','lent|500|Marie'],['Emprestei 500 para João','lent|500|João'],['500 an Max geliehen','borrowed|500|Max'],['Geliehen von Max 500','borrowed|500|Max'],
+['одолжил 500 Ивану','lent|500|Ивану'],['借给小明500','lent|500|小明'],['跟小明借了500','borrowed|500|小明'],['田中さんに5000貸した','lent|5000|田中'],['田中さんから5000円借りた','borrowed|F|田中'],['철수에게 5000 빌려줬다','lent|5000|철수'],
+['pinjam 500 dari Budi','borrowed|500|Budi'],['أقرضت أحمد 500','lent|500|أحمد'],['ধার দিলাম 500 রহিম','lent|500|রহিম'],
+['Lent $50 to Sam','lent|F|Sam'],['lent 500/- to ravi on 12 dec','lent|500|Ravi'],['On 12 Dec lent Ravi 700','lent|700|Ravi'],
+['borrowed 3 books from library','-'],['Meeting at 5pm with Rahul','-'],['Rent 9000','-'],['did not lend 500 to X','-'],['Buy 2 milk','-'],['phone 9876543210 Rahul','-'],['calendar 2026','-'],['blend 500 ml','-'],['Silent 500','-'],['Dinner 500, lent to Rahul','lent|500|Rahul'],
+['Repaid 4000 loan to SBI','paid_back|4000|SBI'],['settled 300 with Neha','paid_back|300|Neha'],['Lent my brother 1000','lent|1000|Brother'],['received 700 back from amit','got_back|700|Amit']];
+test('loans are read from a line, in many languages', () => {
+  for (const [line, want] of SAID) {
+    const l = readLoan(line);
+    assert.equal(l ? `${l.kind}|${l.amount ?? 'F'}|${l.person}` : '-', want, line);
+  }
+});
+test('a heading makes loans of the lines under it', () => {
+  assert.deepEqual(readLoans('Trip\n\nLent:\nRahul 500\n- Priya 1,200\n\nMilk 40\nBorrowed from Amit 300').map(l => [l.kind, l.amount, l.person]),
+    [['lent', 500, 'Rahul'], ['lent', 1200, 'Priya'], ['borrowed', 300, 'Amit']]);
+});
+const loan = (type: Transaction['type'], amount: number, person: string, sourceId = 'bank'): Transaction => ({ ...t(amount, '', type, sourceId), id: `${type}${amount}${person}`, person });
+test('a note offers only what Money does not have, or has otherwise', () => {
+  const loans = readLoans('Lent 500 to Rahul\nLent 500 to Rahul\nBorrowed 300 from Priya');
+  assert.equal(openLoans(loans, []).length, 3);
+  const open = openLoans(loans, [loan('lent', 500, 'Rahul'), loan('borrowed', 200, 'priya')]);
+  assert.deepEqual(open.map(o => [o.loan.kind, o.was?.amount]), [['lent', undefined], ['borrowed', 200]]);
+});
+test('loans leave income and expenses alone, and balance per person', () => {
+  const txs = [...page, loan('lent', 500, 'Rahul'), loan('got_back', 200, 'rahul'), loan('borrowed', 1000, 'Priya'), loan('lent', 50, 'Amit'), loan('got_back', 50, 'Amit')];
+  const s = summarize(txs, sources);
+  assert.deepEqual([s.income, s.expense, s.net], [44000, 12500, 31500]);
+  assert.deepEqual(balances(txs).map(b => [b.person, b.amount]), [['Priya', -1000], ['Rahul', 300]]);
+  assert.equal(cardBalances([...page, loan('lent', 700, 'Rahul', 'cc')], sources)[0].owed, 3700);
+  assert.equal(cardBalances([...page, loan('got_back', 700, 'Rahul', 'cc')], sources)[0].owed, 2300);
+});
+test('search finds everything, and adds it up', () => {
+  const note = { ...stamp, id: 'n1', type: 'normal' as const, title: 'Trip', content: 'Taxi Rs 400\nHotel booked', date: '2026-12-01', targets: null };
+  const foods = [eaten('200 g Rice', 'Rice', 200), eaten('100 g Fried rice', 'Fried rice', 100)];
+  const day = { date: '2026-12-10', foods, taken: [], total: { cal: 390, protein: 8, carbs: 84, fat: 1 }, targets: null };
+  const data = { notes: [note], days: new Map([[day.date, day]]), txs: [...page, loan('lent', 500, 'Rahul')], sources, supplements: [], weights: [] };
+  const index = buildIndex(data);
+  const find = (q: string) => search(index, queryWords(q), data);
+  assert.deepEqual(find('rice').answers.map(a => [a.label, a.value, a.detail]), [['Eaten', '390 kcal', '2 times']]);
+  assert.deepEqual(find('how much did I spend on rent').answers.map(a => a.value), ['₹9,000']);
+  assert.deepEqual([find('rahul').people[0].amount, find('rahul').hits.length], [500, 1]);
+  assert.deepEqual(find('taxi').hits.map(h => [h.title, h.lines]), [['Trip', ['Taxi Rs 400']]]);
+  assert.equal(find('taxi').answers[0].value, '₹400');
+  assert.equal(find('39,000').hits[0].title, 'Monthly Salary');
+  assert.equal(find('credit card').cards[0].owed, 3000);
+  assert.equal(find('500').hits.some(h => h.title === 'Freelance Project'), false);
+  assert.equal(find('10 december').hits[0].area, 'food');
+  assert.equal(find('zzz').hits.length, 0);
 });

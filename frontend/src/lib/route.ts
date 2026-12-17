@@ -17,6 +17,8 @@ export interface Route {
   /** The tracker's monthly analysis instead of its page. */
   analysis?: boolean;
   settings?: boolean;
+  /** The search over everything, on a page of its own. */
+  search?: boolean;
 }
 
 const EVENT = 'notepad:route';
@@ -38,6 +40,7 @@ function read(): Route {
       date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
       analysis: q.has('analysis') || undefined,
       settings: q.has('settings') || undefined,
+      search: q.has('search') || undefined,
     };
   }
   return cached;
@@ -64,6 +67,7 @@ export function go(to: Partial<Route>, opts: { replace?: boolean } = {}) {
   if (r.date) q.set('date', r.date);
   if (r.analysis) q.set('analysis', '');
   if (r.settings) q.set('settings', '');
+  if (r.search) q.set('search', '');
   const url = q.size ? `/?${q}` : '/';
   if (opts.replace) window.history.replaceState(null, '', url);
   else { window.history.pushState(null, '', url); depth++; }

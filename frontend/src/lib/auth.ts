@@ -84,6 +84,7 @@ export async function signInWithGoogle(credential: string) {
 export async function signOut(user: User) {
   localStorage.setItem(LOGOUT_KEY, '1');
   localStorage.removeItem(USER_KEY);
+  for (const k of Object.keys(localStorage)) if (k.startsWith('notepad_loans_skipped_')) localStorage.removeItem(k);
   await eraseStore(user.id);
   set({ phase: 'signed-out' });
   await finishLogout().catch(() => {});

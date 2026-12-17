@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from './api.ts';
-import { isConfident, localSuggestions, parseLine, resolved, type Food, type OwnFoods } from './foodLine.ts';
+import { covers, isConfident, localSuggestions, parseLine, resolved, words, type Food, type OwnFoods } from './foodLine.ts';
 import { getRows, update, useRows } from './store.ts';
 
 // The server side of food lookup: the shared food table plus USDA / Open Food Facts.
@@ -25,6 +25,9 @@ async function search(name: string, fast: boolean, signal?: AbortSignal): Promis
 // Full answers of this session, so going back a letter is instant.
 const answers = new Map<string, Found>();
 
+/** What the last answer found that still fits: shown until this word's own answer is here. */
+const kept = (query: string, last: Found) => (answers.get(query.slice(0, -1)) ?? last).foods.filter(f => covers(words(query), f.name));
+
 /**
  * Suggestions for what is being typed, as in Thali: this device's at once, the shared
  * food table's after 120 ms, the nutrition databases' once typing pauses. A slow answer
@@ -42,8 +45,13 @@ export function useSuggestions(name: string, own: OwnFoods) {
       .then(found => {
         if (ctrl.signal.aborted || (fast && complete)) return;
         complete ||= !fast;
-        if (!fast) answers.set(query, found);
-        setRemote({ ...found, query, done: !fast });
+        setRemote(r => {
+          // What is on screen stays where it is, and the rest joins below: no dish moves away from under a finger.
+          const shown = r.query === query ? r.foods : kept(query, r).slice(0, 6);
+          const all = { ...found, foods: [...shown, ...found.foods.filter(f => !shown.some(s => s.name === f.name))] };
+          if (!fast) answers.set(query, all);
+          return { ...all, query, done: !fast };
+        });
       })
       .catch(() => {
         if (!ctrl.signal.aborted && !fast) setRemote(r => ({ ...(r.query === query ? r : { query, foods: [], corrected: null }), done: true }));
@@ -53,19 +61,25 @@ export function useSuggestions(name: string, own: OwnFoods) {
     return () => { clearTimeout(quick); clearTimeout(full); ctrl.abort(); };
   }, [query]);
 
-  if (!query) return { foods: [], corrected: null, searching: false };
-  const known = answers.get(query);
-  const now = known ? { ...known, done: true } : remote.query === query ? remote : null;
-  const out = new Map<string, Food>();
-  const add = (f: Food) => { const k = f.name.toLowerCase(); if (!out.has(k)) out.set(k, f); };
-  localSuggestions(query, own).forEach(add);
-  if (now?.corrected) localSuggestions(now.corrected, own, 3).forEach(add);
-  now?.foods.forEach(add);
-  return {
-    foods: [...out.values()].slice(0, 15),
-    corrected: now?.corrected ?? null,
-    searching: query.length >= 2 && navigator.onLine && !now?.done,
-  };
+  return useMemo(() => {
+    if (!query) return { foods: [], corrected: null, searching: false };
+    const known = answers.get(query);
+    const now = known ? { ...known, done: true } : remote.query === query ? remote
+      // The list must not empty between letters.
+      : { foods: kept(query, remote), corrected: null, done: false };
+    const out = new Map<string, Food>();
+    const add = (f: Food) => { const k = f.name.toLowerCase(); if (!out.has(k)) out.set(k, f); };
+    localSuggestions(query, own).forEach(add);
+    // A word that names dishes here ("boil") needs no other spelling ("oil").
+    const corrected = out.size ? null : now.corrected;
+    if (corrected) localSuggestions(corrected, own, 3).forEach(add);
+    now.foods.filter(f => corrected || !now.corrected || covers(words(query), f.name)).forEach(add);
+    return {
+      foods: [...out.values()].slice(0, 15),
+      corrected,
+      searching: query.length >= 2 && navigator.onLine && !now.done,
+    };
+  }, [query, own, remote]);
 }
 
 const looking = new Set<string>();

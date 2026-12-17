@@ -10,6 +10,7 @@ import { applyTheme } from '@/lib/ui';
 import type { User } from '@/lib/types';
 import Login from './Login';
 import Home from './Home';
+import SearchPage from './Search';
 import Settings from './Settings';
 import NormalNote from './NormalNote';
 import CaloriePage from './CaloriePage';
@@ -78,7 +79,7 @@ function Notebook({ user }: { user: User }) {
   const status = useStatus();
   usePendingLookups();
 
-  const view = route.settings ? 'settings' : route.note ?? (route.open ? `${route.open}${route.analysis ? ' analysis' : ''}` : 'home');
+  const view = route.settings ? 'settings' : route.search ? 'search' : route.note ?? (route.open ? `${route.open}${route.analysis ? ' analysis' : ''}` : 'home');
   useEffect(() => { window.scrollTo(0, 0); }, [view]);
 
   // Until the first pull lands, "no profile" might just mean "not downloaded yet".
@@ -95,6 +96,7 @@ function Notebook({ user }: { user: User }) {
   }
 
   if (route.settings) return <Settings user={user} />;
+  if (route.search) return <SearchPage />;
   // Links to a tracker's own note lead to its section.
   const note = route.note ? notes.find(n => n.id === route.note) : undefined;
   const tracker = note ? note.type : route.open;

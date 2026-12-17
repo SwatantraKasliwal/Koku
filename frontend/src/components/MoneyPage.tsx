@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { firstOpenDay, monthEnd, monthName, monthStart, shortDate, today } from '@/lib/dates';
+import { isLoan, isOut, loanText } from '@/lib/loans';
 import { cardBalances, rupees, summarize } from '@/lib/money';
 import { TITLE, useTransactions } from '@/lib/notes';
 import { go } from '@/lib/route';
@@ -10,6 +11,7 @@ import type { MoneySource, Transaction } from '@/lib/types';
 import { MonthNav } from './charts';
 import { CardPanels } from './Cards';
 import { ConsistencyCard } from './Consistency';
+import { LoanPanel } from './Loans';
 import { PageFrame, TrackerTitle } from './PageFrame';
 import { TransactionComposer, TransactionEditor } from './TransactionForm';
 import { Count } from './ui';
@@ -46,7 +48,7 @@ export default function MoneyPage({ date }: { date: string }) {
         )}
         <section aria-label="Month summary" className="card px-3.5 py-3"><Totals {...summary} /></section>
         <ConsistencyCard tracker="money" date={date} />
-        {month === monthStart(today()) && <CardPanels />}
+        {month === monthStart(today()) && <><CardPanels /><LoanPanel txs={all} /></>}
       </div>
 
       <div className="paper flex-1 border-t border-rule">
@@ -84,18 +86,21 @@ export function Totals({ income, expense, net }: { income: number; expense: numb
 export function TransactionLine({ tx, sources, day, onOpen }: { tx: Transaction; sources: MoneySource[]; day?: number | ''; onOpen?: () => void }) {
   const name = (id: string | null) => sources.find(s => s.id === id)?.name ?? 'Removed source';
   const bill = tx.type === 'card_payment';
+  const loan = isLoan(tx.type) ? tx.type : null;
+  const what = loan ? loanText(loan, tx.person) : bill ? 'Card bill' : tx.type === 'income' ? 'Income' : 'Expense';
   const into = sources.find(s => s.id === tx.intoId);
   const kept = !tx.intoId ? '' : into?.kind === 'card' ? `, back to ${into.name}` : ` into ${name(tx.intoId)}`;
   const line = (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] leading-snug sm:text-base">{tx.description || (bill ? 'Card bill' : tx.type === 'income' ? 'Income' : 'Expense')}</span>
+        <span className="block text-[15px] leading-snug sm:text-base">{tx.description || what}</span>
         <span className="mt-0.5 block text-xs leading-snug text-muted sm:text-[13px]">
-          {bill ? `${name(tx.sourceId)} to ${name(tx.cardId)} · already counted when spent` : `${tx.type === 'income' ? 'Income' : 'Expense'} · ${name(tx.sourceId)}${kept}`}
+          {loan ? `${tx.description ? `${what} · ` : ''}${isOut(loan) ? 'from' : 'into'} ${name(tx.sourceId)} · not ${isOut(loan) ? 'an expense' : 'income'}`
+            : bill ? `${name(tx.sourceId)} to ${name(tx.cardId)} · already counted when spent` : `${tx.type === 'income' ? 'Income' : 'Expense'} · ${name(tx.sourceId)}${kept}`}
         </span>
       </span>
-      <span className={`shrink-0 whitespace-nowrap text-[15px] tabular-nums sm:text-base ${tx.type === 'income' ? 'text-good' : bill ? 'text-muted' : ''}`}>
-        {tx.type === 'income' ? '+' : bill ? '' : '−'}{rupees(tx.amount)}
+      <span className={`shrink-0 whitespace-nowrap text-[15px] tabular-nums sm:text-base ${tx.type === 'income' ? 'text-good' : bill || loan ? 'text-muted' : ''}`}>
+        {bill ? '' : tx.type === 'income' || (loan && !isOut(loan)) ? '+' : '−'}{rupees(tx.amount)}
       </span>
     </>
   );
@@ -103,7 +108,7 @@ export function TransactionLine({ tx, sources, day, onOpen }: { tx: Transaction;
   return (
     <li className="ruled rise">
       <span className="gutter text-[13px]" title={shortDate(tx.date)}>{day}</span>
-      <button onClick={onOpen} aria-label={`Edit ${tx.description || tx.type}, ${rupees(tx.amount)}, ${shortDate(tx.date)}`}
+      <button onClick={onOpen} aria-label={`Edit ${tx.description || what}, ${rupees(tx.amount)}, ${shortDate(tx.date)}`}
         className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left">{line}</button>
     </li>
   );

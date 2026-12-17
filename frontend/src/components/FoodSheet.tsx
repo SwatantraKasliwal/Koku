@@ -24,7 +24,8 @@ const toMacros = (per100: Macros, grams: number): Macros => {
   return { cal: s.calories, protein: s.protein, carbs: s.carbs, fat: s.fat };
 };
 
-type Props = { onClose: () => void } & (
+/** `onDone`: the line was written, as against the sheet being put away. */
+type Props = { onClose: () => void; onDone?: () => void } & (
   | { entry: FoodEntry }
   /** A new line: what was typed, and the dish picked for it, if any. */
   | { date: string; today: FoodEntry[]; text: string; food: Food | null }
@@ -35,7 +36,7 @@ export default function FoodSheet(props: Props) {
   const { onClose } = props;
   const entry = 'entry' in props ? props.entry : null;
   const entries = useRows('food_entries');
-  const own = useMemo(() => ownFoods(entries.filter(e => e.id !== entry?.id)), [entries, entry?.id]);
+  const own = useMemo(() => ownFoods(entry ? entries.filter(e => e.id !== entry.id) : entries), [entries, entry]);
 
   const [start] = useState(() => {
     if ('entry' in props) {
@@ -117,7 +118,7 @@ export default function FoodSheet(props: Props) {
         insert('food_entries', { noteId: ensurePage('calorie', props.date), ...(known ? { ...portion, foodName: dish, status: 'ok' as const } : { ...NOT_YET, text }) });
       }
     }
-    onClose();
+    (props.onDone ?? onClose)();
   };
 
   const weight = isWeight(amount.unit);
