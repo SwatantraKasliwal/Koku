@@ -74,6 +74,8 @@ export interface Food {
   /** The amount this user had last time. */
   last?: Amount;
   from: 'yours' | 'common' | 'database';
+  /** The other name it was found by: "chawal" for White rice. */
+  alias?: string;
 }
 
 const countUnit = (p: ParsedLine) => p.unit ?? 'piece';
@@ -163,12 +165,18 @@ for (const { aliases, ...f } of COMMON_FOODS) {
 
 export type OwnFoods = Map<string, Food>;
 
+// The search and the sheet it opens ask for the same list.
+const ownOf = new WeakMap<FoodEntry[], OwnFoods>();
+
 /** Foods this user has logged before, newest first, keyed by how they wrote them. */
 export function ownFoods(entries: FoodEntry[]): OwnFoods {
+  const kept = ownOf.get(entries);
+  if (kept) return kept;
   const out: OwnFoods = new Map();
+  ownOf.set(entries, out);
   const newest = entries
     .filter(e => e.status === 'ok' && e.per100)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
   for (const e of newest) {
     const p = parseLine(e.text);
     const key = foodKey(p.name);
@@ -193,7 +201,7 @@ export function exactFood(name: string, own: OwnFoods): Food | null {
 }
 
 /** Every typed word starts a word of `candidate`. */
-const covers = (typed: string[], candidate: string) => {
+export const covers = (typed: string[], candidate: string) => {
   const have = words(candidate);
   return typed.length > 0 && typed.every(t => have.some(h => h.startsWith(t)));
 };
@@ -212,7 +220,9 @@ export function localSuggestions(name: string, own: OwnFoods, limit = 5): Food[]
     .map(({ aliases, ...f }) => {
       const hit = aliases.find(a => covers(typed, a));
       // Names that open with what was typed, then the shorter ones.
-      return hit ? { f, rank: (words(hit)[0].startsWith(typed[0]) ? 0 : 100) + hit.length } : null;
+      const named = covers(typed, f.name);
+      // Found by its own name first, then by another one.
+      return hit ? { f: named ? f : { ...f, alias: hit }, rank: (named ? 0 : 1000) + (words(hit)[0].startsWith(typed[0]) ? 0 : 100) + hit.length } : null;
     })
     .filter(x => x !== null)
     .sort((a, b) => a.rank - b.rank)

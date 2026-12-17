@@ -1,8 +1,8 @@
 'use client';
 
-import { ArrowLeft, ChevronRight, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Search, Trash2 } from 'lucide-react';
 import { titleOf } from '@/lib/notes';
-import { goBack } from '@/lib/route';
+import { go, goBack } from '@/lib/route';
 import { remove, restore, useStatus } from '@/lib/store';
 import { showToast } from '@/lib/ui';
 import type { Note } from '@/lib/types';
@@ -42,7 +42,7 @@ export function deleteNote(note: Note) {
   goBack();
 }
 
-export function PageFrame({ note, children }: { note?: Note; children: React.ReactNode }) {
+export function PageFrame({ note, searching, children }: { note?: Note; searching?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="glass sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
@@ -50,6 +50,7 @@ export function PageFrame({ note, children }: { note?: Note; children: React.Rea
           <button className="icon-btn -ml-3" aria-label="Back" onClick={goBack}><ArrowLeft size={21} /></button>
           <div className="flex-1" />
           <SyncBadge />
+          {!searching && <button className={`icon-btn ${note ? '' : '-mr-3'}`} aria-label="Search" onClick={() => go({ search: true })}><Search size={19} /></button>}
           {note && <button className="icon-btn -mr-3" aria-label="Delete note" onClick={() => deleteNote(note)}><Trash2 size={19} /></button>}
         </div>
       </header>

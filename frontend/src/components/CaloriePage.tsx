@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, HelpCircle, Loader2, Plus } from 'lucide-react';
+import { Check, HelpCircle, Loader2, Pill, Plus, Utensils } from 'lucide-react';
 import { addDays, dayLetter, dayMonth, firstOpenDay, PAST_DAYS, relativeDate, shortDate, today } from '@/lib/dates';
 import { amountText, parseLine } from '@/lib/foodLine';
 import { dayId, targetsOf, TITLE, useCalorieDays } from '@/lib/notes';
@@ -37,23 +37,31 @@ export default function CaloriePage({ date }: { date: string }) {
         onAnalyse={() => go({ open: 'calorie', analysis: true, date })} />
       <DayStrip date={date} days={days} />
       <div className="wrap pb-4"><ConsistencyCard tracker="calorie" date={date} /></div>
-      <div key={date} className="paper flex-1 border-t border-rule">
+      <div key={date} className="paper">
         <Supplements date={date} items={onDay(supplements, taken, date)} taken={taken} />
-
-        <div className="ruled items-end pt-5">
-          <span className="gutter" />
-          <h2 className="flex-1 pb-1.5 pl-3 font-medium">Food</h2>
-        </div>
+      </div>
+      <section key={`food ${date}`} aria-labelledby="food" className="paper mt-6 flex-1">
+        <PartHead id="food" icon={Utensils} title="Food" note={food.length ? `${food.length} ${food.length === 1 ? 'dish' : 'dishes'} · ${sumDay(food).cal.toLocaleString('en-IN')} kcal` : 'Nothing yet'} />
 
         <ul>
           {food.map((f, i) => <FoodLine key={f.id} entry={f} index={i + 1} onOpen={() => setEditing(f.id)} />)}
         </ul>
         <FoodComposer date={date} today={food} />
-      </div>
+      </section>
 
       <DaySummary total={day?.total ?? sumDay([])} targets={t} uncounted={food.filter(f => f.status !== 'ok').length} />
       {edited && <FoodSheet key={edited.id} entry={edited} onClose={() => setEditing(null)} />}
     </PageFrame>
+  );
+}
+
+function PartHead({ id, icon: Icon, title, note }: { id: string; icon: React.ElementType; title: string; note: string }) {
+  return (
+    <div className="part">
+      <span className="gutter !text-good" aria-hidden><Icon size={18} strokeWidth={2} /></span>
+      <h2 id={id} className="flex-1 pl-3 text-lg font-semibold">{title}</h2>
+      <span className="pr-3 text-[13px] text-muted tabular-nums">{note}</span>
+    </div>
   );
 }
 
@@ -124,13 +132,7 @@ function Supplements({ date, items, taken }: { date: string; items: Supplement[]
 
   return (
     <section aria-labelledby="supplements">
-      <div className="ruled items-end pt-3">
-        <span className="gutter" />
-        <h2 id="supplements" className="flex-1 pb-1.5 pl-3 font-medium">Supplements</h2>
-        <span className="pb-1.5 pr-3 text-[13px] text-muted tabular-nums">
-          {items.length ? `${items.filter(logOf).length} of ${items.length} taken` : 'Repeat every day'}
-        </span>
-      </div>
+      <PartHead id="supplements" icon={Pill} title="Supplements" note={items.length ? `${items.filter(logOf).length} of ${items.length} taken` : 'Repeat every day'} />
       <ul>
         {items.map(s => {
           const log = logOf(s);

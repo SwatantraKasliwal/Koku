@@ -6,6 +6,16 @@ export const APP_NAME = 'Koku';
  */
 export const RELEASES: { version: string; notes: string[] }[] = [
   {
+    version: '1.2.0',
+    notes: [
+      'Write “Lent 500 to Rahul” in a note, in your own language, and Koku offers to add it to Money. You choose the account.',
+      'Lent and borrowed: who owes whom, settled in one tap. Loans stay out of your income and expenses.',
+      'Search everything from every page: dishes, transactions, people, accounts, amounts, dates and the lines of your notes, with totals.',
+      'Adding food has a screen of its own. No more jumping page or dark band over the list.',
+      'Supplements and Food are clearly set apart.',
+    ],
+  },
+  {
     version: '1.1.0',
     notes: [
       'Your streaks are on the home page: days in a row, for food and for money.',

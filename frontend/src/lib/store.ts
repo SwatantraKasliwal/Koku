@@ -58,7 +58,7 @@ function snapshot<T extends TableName>(table: T): Tables[T][] {
   let s = snapshots.get(table);
   if (!s) {
     s = [...tables[table].values()].map(e => e.row).filter(r => !r.deletedAt)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
     snapshots.set(table, s);
   }
   return s as unknown as Tables[T][];

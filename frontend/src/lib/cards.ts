@@ -1,4 +1,5 @@
 import { addDays, addMonths, monthEnd, monthStart } from './dates.ts';
+import { onCard } from './money.ts';
 import type { MoneySource, Transaction } from './types.ts';
 
 /** That day in `iso`'s month. The 31st is the last day of a shorter month. */
@@ -49,9 +50,8 @@ export function cardCycle(card: MoneySource, txs: Transaction[], today: string):
   let spent = 0, lastSpent = 0, billed = 0, paid = 0;
   for (const t of txs) {
     if (t.type === 'card_payment' && t.cardId === card.id) paid += paise(t.amount);
-    const back = t.type === 'income' && t.intoId === card.id;
-    if (!back && (t.type !== 'expense' || t.sourceId !== card.id)) continue;
-    const v = back ? -paise(t.amount) : paise(t.amount);
+    const v = onCard(t, card.id);
+    if (!v) continue;
     if (t.date >= now.start) { spent += v; continue; }
     billed += v;
     if (t.date >= last.start) lastSpent += v;

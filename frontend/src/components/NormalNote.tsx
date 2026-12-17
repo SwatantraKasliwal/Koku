@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { today } from '@/lib/dates';
 import { insert, update } from '@/lib/store';
 import type { Note } from '@/lib/types';
+import { NoteLinks, NoteLoans } from './Loans';
 import { PageFrame } from './PageFrame';
 import { GrowingText } from './ui';
 
@@ -41,6 +42,7 @@ export default function NormalNote({ id, note }: { id: string; note?: Note }) {
             style={{ fontSize: '1.375rem' }}
           />
         </div>
+        {note && <NoteLinks note={note} />}
         <GrowingText
           ref={body}
           value={note?.content ?? ''}
@@ -52,6 +54,7 @@ export default function NormalNote({ id, note }: { id: string; note?: Note }) {
           style={{ minHeight: '70dvh' }}
         />
       </div>
+      {note && <NoteLoans note={note} />}
     </PageFrame>
   );
 }

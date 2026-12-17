@@ -96,7 +96,9 @@ export interface MoneySource extends Row {
   billingDay: number | null;    // cards only: day of the month the bill comes
 }
 
-export type TransactionType = 'income' | 'expense' | 'card_payment';
+/** Money that will come back, or has to go back: neither income nor expense. */
+export type LoanKind = 'lent' | 'borrowed' | 'got_back' | 'paid_back';
+export type TransactionType = 'income' | 'expense' | 'card_payment' | LoanKind;
 
 export interface Transaction extends Row {
   noteId: string;
@@ -107,6 +109,8 @@ export interface Transaction extends Row {
   sourceId: string;
   cardId: string | null;     // only for card_payment: the card whose bill was paid
   intoId?: string | null;    // only for income: the account it went to, or the card it was paid back to
+  person?: string | null;     // only for loans: who it was lent to or borrowed from
+  fromNoteId?: string | null; // the written note it was recorded from
 }
 
 export interface Tables {

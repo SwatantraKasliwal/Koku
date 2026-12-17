@@ -1,3 +1,4 @@
+import { isLoan, isOut } from './loans.ts';
 import type { MoneySource, Transaction } from './types.ts';
 
 // Amounts are added in paise: 0.1 + 0.2 must be 0.30.
@@ -25,6 +26,7 @@ const toLines = (m: Map<string, number>, name: (key: string) => string): Line[] 
  * A card purchase is an expense the day it is made. Paying the card's bill later
  * ('card_payment') only moves money from an account to the card, so it counts as
  * neither income nor expense: otherwise the same purchase would be spent twice.
+ * Loans count as neither, too: what was lent is still owed, what was borrowed has to go back.
  * Income paid back to a card (a refund, cashback) is income, and lowers what the card is owed.
  */
 export function summarize(txs: Transaction[], sources: MoneySource[]): MoneySummary {
@@ -40,6 +42,7 @@ export function summarize(txs: Transaction[], sources: MoneySource[]): MoneySumm
 
   for (const t of txs) {
     const v = paise(t.amount);
+    if (isLoan(t.type)) continue;
     if (t.type === 'card_payment') { cardPaid += v; continue; }
     if (t.type === 'income') { income += v; add(incomeBy, t.sourceId, v); add(placeBy, t.intoId ?? '', v); continue; }
     expense += v;
@@ -64,6 +67,13 @@ export function summarize(txs: Transaction[], sources: MoneySource[]): MoneySumm
   };
 }
 
+/** What a transaction puts on a card, in paise: below zero when money went back to it. Bills are apart. */
+export function onCard(t: Transaction, cardId: string): number {
+  if (t.type === 'income') return t.intoId === cardId ? -paise(t.amount) : 0;
+  if (t.type === 'card_payment' || t.sourceId !== cardId) return 0;
+  return (isLoan(t.type) && !isOut(t.type) ? -1 : 1) * paise(t.amount);
+}
+
 export interface CardBalance { id: string; name: string; spent: number; paid: number; owed: number }
 
 /** What each card is owed: everything spent on it, less every bill paid and everything paid back to it. Needs ALL transactions. */
@@ -71,9 +81,9 @@ export function cardBalances(txs: Transaction[], sources: MoneySource[]): CardBa
   return sources.filter(s => s.kind === 'card').map(card => {
     let spent = 0, paid = 0;
     for (const t of txs) {
-      if (t.type === 'expense' && t.sourceId === card.id) spent += paise(t.amount);
+      const v = onCard(t, card.id);
+      if (v > 0) spent += v; else paid -= v;
       if (t.type === 'card_payment' && t.cardId === card.id) paid += paise(t.amount);
-      if (t.type === 'income' && t.intoId === card.id) paid += paise(t.amount);
     }
     return { id: card.id, name: card.name, spent: spent / 100, paid: paid / 100, owed: (spent - paid) / 100 };
   });
