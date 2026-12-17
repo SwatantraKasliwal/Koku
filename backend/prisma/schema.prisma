@@ -1,0 +1,63 @@
+// Tables OWNED BY THALI that Notepad shares (Postgres schema "public").
+// Client generation only: never push or migrate from here (see prisma.config.ts).
+//   users    - shared sign-in: read, and created on first Google login
+//   profiles - read only, pre-fills the calorie onboarding
+//   foods    - shared nutrition cache: read, and USDA results appended
+// Notepad's own tables live in Postgres schema "notepad" (see migrations/).
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Sex {
+  male
+  female
+}
+
+enum Goal {
+  cut
+  maintain
+  bulk
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  googleSub    String?  @unique @map("google_sub")
+  name         String?
+  tokenVersion Int      @default(0) @map("token_version")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@map("users")
+}
+
+model Profile {
+  id            String  @id @db.Uuid
+  sex           Sex     @default(male)
+  age           Int
+  heightCm      Decimal @map("height_cm") @db.Decimal(5, 1)
+  weightKg      Decimal @map("weight_kg") @db.Decimal(5, 2)
+  activityLevel Decimal @default(1.55) @map("activity_level") @db.Decimal(4, 3)
+  goal          Goal    @default(maintain)
+
+  @@map("profiles")
+}
+
+model Food {
+  id              BigInt  @id @default(autoincrement())
+  name            String
+  caloriesPer100g Decimal @map("calories_per_100g") @db.Decimal(7, 2)
+  protein         Decimal @db.Decimal(6, 2)
+  carbs           Decimal @db.Decimal(6, 2)
+  fat             Decimal @db.Decimal(6, 2)
+  fibre           Decimal @db.Decimal(6, 2)
+  source          String  @default("INDB")
+
+  @@unique([name, source])
+  @@map("foods")
+}

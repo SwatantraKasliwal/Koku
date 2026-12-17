@@ -1,0 +1,23 @@
+export const APP_NAME = 'Koku';
+
+/**
+ * Releasing: raise "version" in package.json and add an entry here, newest first.
+ * Open apps then offer the update, and show these notes once after it.
+ */
+export const RELEASES: { version: string; notes: string[] }[] = [
+  {
+    version: '1.0.0',
+    notes: [
+      'The name: Koku. In old Japan, the rice one person eats in a year, and the measure of wealth. Food and money in one word.',
+      'Used Thali? Your calorie history is here: every day, food, supplement and weight.',
+      'Calories and money are one section each, and always open on today.',
+      'Open today or any of the past 7 days. Future dates are closed.',
+      'Find a dish as you type, enter grams or ounces, change any number. The same dish twice adds up in one line.',
+      'A supplement you add comes back every day from then on.',
+      'Credit cards: limit, renewal and billing dates, what is left, and a reminder once a day until the bill is paid.',
+      'Streaks for food and for money. An empty day asks: on purpose, or forgotten?',
+      'Detailed analysis: a monthly calendar, days over target, daily and monthly charts.',
+    ],
+  },
+];
+export const APP_VERSION = RELEASES[0].version;
