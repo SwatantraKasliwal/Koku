@@ -6,7 +6,7 @@ import { useRows, useStatus } from '@/lib/store';
 import { getTheme, setTheme, showToast, type Theme } from '@/lib/ui';
 import type { User } from '@/lib/types';
 import NutritionSetup from './NutritionSetup';
-import { PageFrame } from './PageFrame';
+import { Credit, PageFrame } from './PageFrame';
 import { SourcesEditor } from './Sources';
 import { AboutVersion } from './Updates';
 import { Choices, Sheet } from './ui';
@@ -50,7 +50,7 @@ export default function Settings({ user }: { user: User }) {
             <button className="btn-soft shrink-0" onClick={() => (unsent ? setLeaving(true) : void signOut(user))}>Sign out</button>
           </div>
         </Section>
-        <Section title="About"><AboutVersion /></Section>
+        <Section title="About"><AboutVersion /><Credit className="mt-2" /></Section>
       </div>
       {editing && (
         <Sheet title="Daily targets" onClose={() => setEditing(false)}>

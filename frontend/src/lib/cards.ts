@@ -35,7 +35,8 @@ export interface CardCycle {
  * Where a card stands today, or null until a date is known. The limit
  * renews on one day and the bill comes on another; with only one of them given, it is both. `due` follows the
  * payments on record, so a bill recorded by hand settles it just as "Paid" does, and
- * deleting that payment brings it back.
+ * deleting that payment brings it back. Money paid back to the card comes off the cycle it
+ * arrives in, and what is more than that cycle's spending comes off the bill.
  */
 export function cardCycle(card: MoneySource, txs: Transaction[], today: string): CardCycle | null {
   const renews = card.renewalDay ?? card.billingDay;
@@ -48,11 +49,15 @@ export function cardCycle(card: MoneySource, txs: Transaction[], today: string):
   let spent = 0, lastSpent = 0, billed = 0, paid = 0;
   for (const t of txs) {
     if (t.type === 'card_payment' && t.cardId === card.id) paid += paise(t.amount);
-    if (t.type !== 'expense' || t.sourceId !== card.id) continue;
-    if (t.date >= now.start) { spent += paise(t.amount); continue; }
-    billed += paise(t.amount);
-    if (t.date >= last.start) lastSpent += paise(t.amount);
+    const back = t.type === 'income' && t.intoId === card.id;
+    if (!back && (t.type !== 'expense' || t.sourceId !== card.id)) continue;
+    const v = back ? -paise(t.amount) : paise(t.amount);
+    if (t.date >= now.start) { spent += v; continue; }
+    billed += v;
+    if (t.date >= last.start) lastSpent += v;
   }
+  if (spent < 0) { paid -= spent; spent = 0; }
+  lastSpent = Math.max(0, lastSpent);
   const due = Math.max(0, billed - paid);
   return {
     card, start: now.start, next: now.next, spent: spent / 100,

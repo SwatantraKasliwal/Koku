@@ -67,8 +67,9 @@ Never run `prisma db push` or `prisma migrate` here: Prisma would see Thali's ot
 as deleted. `backend/prisma.config.ts` leaves the URL out so those commands fail.
 
 **Thali history.** `003_import_thali.sql` copied every user's days, foods, supplements and
-weights once, when it first ran. Thali's tables were only read. Anything logged in Thali
-after that is not carried over.
+weights. `007_catch_up_from_thali.sql` brings over anything logged there since: for everyone
+when it first runs, then for each user at sign-in. Thali's tables are only read. What was
+changed or deleted in Koku stays so, and a day with food written in Koku takes none from Thali.
 
 **Calories.** Targets use Thali's formula; training days can only raise protein, because the
 activity level already covers exercise. Food lines match the user's own past entries, then
@@ -83,6 +84,8 @@ bill* only moves money to the card, so it is never counted as a second expense.
 A card has a limit, a renewal date and a billing date. On the renewal date its spending starts again from zero and
 the finished cycle becomes the bill (`frontend/src/lib/cards.ts`). From the billing date,
 while a bill is unpaid, the app asks once a day; *Paid* records a card bill.
+Income names where it was put. Paid back to a card (a refund, cashback), it is income and also
+lowers what the card is owed: this cycle's spending first, then the bill.
 
 ## Releasing
 

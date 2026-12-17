@@ -172,6 +172,8 @@ export const TABLES = {
       type:        z.enum(['income', 'expense', 'card_payment']),
       sourceId:    id,
       cardId:      id.nullable(),
+      // Income only. An app from before this existed leaves it out.
+      intoId:      id.nullable().default(null),
     }),
     columns: {
       ...baseColumns,
@@ -182,6 +184,7 @@ export const TABLES = {
       type:        ['type', 'text'],
       sourceId:    ['source_id', 'uuid'],
       cardId:      ['card_id', 'uuid'],
+      intoId:      ['into_id', 'uuid'],
     },
   },
   day_marks: {

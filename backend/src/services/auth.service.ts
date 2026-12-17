@@ -56,6 +56,14 @@ export async function googleLogin(credential: string): Promise<{ token: string; 
     user = await prisma.user.update({ where: { id: user.id }, data: { googleSub } });
   }
 
+  // Whatever was logged in Thali since the history was copied. Signing in still works
+  // without it, and the next sign-in tries again.
+  try {
+    await prisma.$executeRaw`SELECT notepad.catch_up_from_thali(${user.id}::uuid)`;
+  } catch (err) {
+    console.error('[auth] Could not catch up from Thali:', (err as Error).message);
+  }
+
   return {
     token: signToken(user.id, user.tokenVersion),
     user: { id: user.id, email: user.email, name: user.name },

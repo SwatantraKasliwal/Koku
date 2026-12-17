@@ -6,6 +6,14 @@ export const APP_NAME = 'Koku';
  */
 export const RELEASES: { version: string; notes: string[] }[] = [
   {
+    version: '1.1.0',
+    notes: [
+      'Your streaks are on the home page: days in a row, for food and for money.',
+      'Income asks where it went: bank, cash, or back to a credit card. A refund or cashback on a card lowers its bill.',
+      'Coming from Thali? Anything you logged there lately is brought over when you sign in.',
+    ],
+  },
+  {
     version: '1.0.0',
     notes: [
       'The name: Koku. In old Japan, the rice one person eats in a year, and the measure of wealth. Food and money in one word.',

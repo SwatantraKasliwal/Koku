@@ -1,5 +1,6 @@
 'use client';
 
+import { Credit } from './PageFrame';
 import { Mark } from './Splash';
 import { APP_NAME, APP_VERSION } from '@/lib/version';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -71,6 +72,7 @@ export default function Login({ clientId, expired }: { clientId: string; expired
             <p role="status" className="mt-3 min-h-[1.5rem] text-sm text-muted">{busy && 'Signing in…'}</p>
             {error && <p role="alert" className="text-sm text-bad">{error}</p>}
             <p className="pt-4 text-[13px] text-muted">v{APP_VERSION}</p>
+            <Credit />
           </div>
         </div>
       </div>

@@ -47,7 +47,7 @@ const note = (over = {}) => ({
 });
 const source = (over = {}) => ({ id: uuid(), ...stamp(), kind: 'account', name: 'Bank', archived: false, creditLimit: null, billingDay: null, renewalDay: null, ...over });
 const tx = (noteId: string, sourceId: string, over = {}) => ({
-  id: uuid(), ...stamp(), noteId, sourceId, cardId: null, date: '2026-12-17', amount: 9000.55, description: 'Rent', type: 'expense', ...over,
+  id: uuid(), ...stamp(), noteId, sourceId, cardId: null, intoId: null, date: '2026-12-17', amount: 9000.55, description: 'Rent', type: 'expense', ...over,
 });
 
 before(async () => {
@@ -85,7 +85,7 @@ test('saves every table and returns exactly what was sent', async () => {
       per100: { cal: 155, protein: 12.6, carbs: 1.1, fat: 10.6 },
       calories: 232.5, protein: 18.9, carbs: 1.65, fat: 15.9, status: 'ok',
     }],
-    transactions: [tx(n.id, bank.id), tx(n.id, bank.id, { type: 'card_payment', cardId: card.id })],
+    transactions: [tx(n.id, bank.id), tx(n.id, bank.id, { type: 'card_payment', cardId: card.id }), tx(n.id, bank.id, { type: 'income', intoId: card.id })],
   };
   await push(token, sent);
   const pulled = await push(token, {});

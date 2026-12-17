@@ -10,6 +10,8 @@ export interface MoneySummary {
   expense: number;
   net: number;
   incomeBySource: Line[];
+  /** Empty until any income says where it was put. */
+  incomeByPlace: Line[];
   expenseByItem: Line[];
   expenseBySource: Line[];
   cardSpend: number;
@@ -23,11 +25,13 @@ const toLines = (m: Map<string, number>, name: (key: string) => string): Line[] 
  * A card purchase is an expense the day it is made. Paying the card's bill later
  * ('card_payment') only moves money from an account to the card, so it counts as
  * neither income nor expense: otherwise the same purchase would be spent twice.
+ * Income paid back to a card (a refund, cashback) is income, and lowers what the card is owed.
  */
 export function summarize(txs: Transaction[], sources: MoneySource[]): MoneySummary {
   const byId = new Map(sources.map(s => [s.id, s]));
   const sourceName = (id: string) => byId.get(id)?.name ?? 'Removed source';
   const incomeBy = new Map<string, number>();
+  const placeBy = new Map<string, number>();
   const expenseBy = new Map<string, number>();
   const items = new Map<string, number>();
   const itemName = new Map<string, string>();
@@ -37,7 +41,7 @@ export function summarize(txs: Transaction[], sources: MoneySource[]): MoneySumm
   for (const t of txs) {
     const v = paise(t.amount);
     if (t.type === 'card_payment') { cardPaid += v; continue; }
-    if (t.type === 'income') { income += v; add(incomeBy, t.sourceId, v); continue; }
+    if (t.type === 'income') { income += v; add(incomeBy, t.sourceId, v); add(placeBy, t.intoId ?? '', v); continue; }
     expense += v;
     add(expenseBy, t.sourceId, v);
     if (byId.get(t.sourceId)?.kind === 'card') cardSpend += v;
@@ -52,6 +56,7 @@ export function summarize(txs: Transaction[], sources: MoneySource[]): MoneySumm
     expense: expense / 100,
     net: (income - expense) / 100,
     incomeBySource: toLines(incomeBy, sourceName),
+    incomeByPlace: [...placeBy.keys()].some(Boolean) ? toLines(placeBy, id => (id ? sourceName(id) : 'Not noted')) : [],
     expenseByItem: toLines(items, k => itemName.get(k)!),
     expenseBySource: toLines(expenseBy, sourceName),
     cardSpend: cardSpend / 100,
@@ -61,13 +66,14 @@ export function summarize(txs: Transaction[], sources: MoneySource[]): MoneySumm
 
 export interface CardBalance { id: string; name: string; spent: number; paid: number; owed: number }
 
-/** What each card is owed: everything spent on it, less every bill paid. Needs ALL transactions. */
+/** What each card is owed: everything spent on it, less every bill paid and everything paid back to it. Needs ALL transactions. */
 export function cardBalances(txs: Transaction[], sources: MoneySource[]): CardBalance[] {
   return sources.filter(s => s.kind === 'card').map(card => {
     let spent = 0, paid = 0;
     for (const t of txs) {
       if (t.type === 'expense' && t.sourceId === card.id) spent += paise(t.amount);
       if (t.type === 'card_payment' && t.cardId === card.id) paid += paise(t.amount);
+      if (t.type === 'income' && t.intoId === card.id) paid += paise(t.amount);
     }
     return { id: card.id, name: card.name, spent: spent / 100, paid: paid / 100, owed: (spent - paid) / 100 };
   });
