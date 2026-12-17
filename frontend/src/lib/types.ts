@@ -1,0 +1,130 @@
+// Rows as they travel to /api/sync and sit in IndexedDB. Mirrors backend/src/sync/tables.ts.
+
+export interface Row {
+  id: string;
+  createdAt: string;         // ISO, always UTC with milliseconds: compares as a string
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface Macros { cal: number; protein: number; carbs: number; fat: number }
+
+export type NoteType = 'normal' | 'calorie' | 'money';
+
+export interface Note extends Row {
+  type: NoteType;
+  title: string;
+  content: string;
+  date: string;              // YYYY-MM-DD. calorie: the page's day. money: first of its month
+  targets: Macros | null;    // calorie pages keep the targets they were written under
+}
+
+export type Sex = 'male' | 'female';
+export type Goal = 'cut' | 'maintain' | 'bulk';
+
+export interface BodyDetails {
+  sex: Sex;
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  targetWeightKg: number;
+  activityLevel: number;
+  trainingDays: number;
+  goal: Goal;
+}
+
+export interface NutritionProfile extends Row, BodyDetails {
+  calTarget: number;
+  proteinTarget: number;
+  carbTarget: number;
+  fatTarget: number;
+}
+
+/** Due every day from startDate on, until endDate if it was stopped. */
+export interface Supplement extends Row {
+  name: string;
+  dose: string;
+  nutrition: Macros | null;  // of one dose, when it has any
+  startDate: string;
+  endDate: string | null;
+}
+
+/** One day a supplement was taken, with the dose as it was that day. */
+export interface SupplementLog extends Row {
+  supplementId: string;
+  date: string;
+  dose: string;
+  nutrition: Macros | null;
+}
+
+export interface WeightLog extends Row {
+  date: string;
+  weightKg: number;
+}
+
+/** What a day without entries means. See consistency.ts. */
+export interface DayMark extends Row {
+  tracker: 'calorie' | 'money';
+  date: string;
+  answer: 'none' | 'forgot';
+}
+
+/** ok: counted. pending: waiting for a lookup. unknown: looked up, needs the user. */
+export type FoodStatus = 'ok' | 'pending' | 'unknown';
+
+export interface FoodEntry extends Row {
+  noteId: string;
+  text: string;
+  foodName: string | null;
+  grams: number | null;
+  per100: Macros | null;
+  calories: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+  status: FoodStatus;
+}
+
+export type SourceKind = 'income' | 'account' | 'card';
+
+export interface MoneySource extends Row {
+  kind: SourceKind;
+  name: string;
+  archived: boolean;
+  creditLimit: number | null;   // cards only
+  renewalDay: number | null;    // cards only: day of the month the limit renews
+  billingDay: number | null;    // cards only: day of the month the bill comes
+}
+
+export type TransactionType = 'income' | 'expense' | 'card_payment';
+
+export interface Transaction extends Row {
+  noteId: string;
+  date: string;
+  amount: number;
+  description: string;
+  type: TransactionType;
+  sourceId: string;
+  cardId: string | null;     // only for card_payment: the card whose bill was paid
+}
+
+export interface Tables {
+  notes: Note;
+  nutrition_profiles: NutritionProfile;
+  money_sources: MoneySource;
+  supplements: Supplement;
+  supplement_logs: SupplementLog;
+  food_entries: FoodEntry;
+  transactions: Transaction;
+  weight_logs: WeightLog;
+  day_marks: DayMark;
+}
+export type TableName = keyof Tables;
+
+/** Parents before children: the order changes are sent in. */
+export const TABLE_NAMES: TableName[] = [
+  'notes', 'nutrition_profiles', 'money_sources', 'supplements', 'supplement_logs',
+  'food_entries', 'transactions', 'weight_logs', 'day_marks',
+];
+
+export interface User { id: string; email: string; name: string | null }

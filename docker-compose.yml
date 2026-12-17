@@ -1,0 +1,37 @@
+# docker compose up --build   →   http://localhost:8091
+# Needs a .env next to this file (see .env.example). The database is the hosted one
+# shared with Thali, so there is no database container.
+name: notepad
+
+services:
+  backend:
+    build: ./backend
+    environment:
+      NODE_ENV: production
+      PORT: 5050
+      CLIENT_URL: ${NOTEPAD_URL:-http://localhost:8091}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      DIRECT_URL: ${DIRECT_URL:-}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30d}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in .env}
+      FDC_API_KEY: ${FDC_API_KEY:-}
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:5050/health']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  frontend:
+    build: ./frontend
+    ports:
+      - '8091:3000'
+    environment:
+      # Public by design: the browser needs it to show the Google button.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
