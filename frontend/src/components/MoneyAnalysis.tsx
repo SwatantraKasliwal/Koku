@@ -117,6 +117,7 @@ export default function MoneyAnalysis({ date }: { date: string }) {
               <Breakdown title="Expenses by item" lines={s.expenseByItem} />
               <Breakdown title="Expenses paid from" lines={s.expenseBySource} />
               <Breakdown title="Income by source" lines={s.incomeBySource} />
+              <Breakdown title="Income stored in" lines={s.incomeByPlace} />
             </div>
           </Card>
         )}

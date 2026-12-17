@@ -84,12 +84,14 @@ export function Totals({ income, expense, net }: { income: number; expense: numb
 export function TransactionLine({ tx, sources, day, onOpen }: { tx: Transaction; sources: MoneySource[]; day?: number | ''; onOpen?: () => void }) {
   const name = (id: string | null) => sources.find(s => s.id === id)?.name ?? 'Removed source';
   const bill = tx.type === 'card_payment';
+  const into = sources.find(s => s.id === tx.intoId);
+  const kept = !tx.intoId ? '' : into?.kind === 'card' ? `, back to ${into.name}` : ` into ${name(tx.intoId)}`;
   const line = (
     <>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] leading-snug sm:text-base">{tx.description || (bill ? 'Card bill' : tx.type === 'income' ? 'Income' : 'Expense')}</span>
         <span className="mt-0.5 block text-xs leading-snug text-muted sm:text-[13px]">
-          {bill ? `${name(tx.sourceId)} to ${name(tx.cardId)} · already counted when spent` : `${tx.type === 'income' ? 'Income' : 'Expense'} · ${name(tx.sourceId)}`}
+          {bill ? `${name(tx.sourceId)} to ${name(tx.cardId)} · already counted when spent` : `${tx.type === 'income' ? 'Income' : 'Expense'} · ${name(tx.sourceId)}${kept}`}
         </span>
       </span>
       <span className={`shrink-0 whitespace-nowrap text-[15px] tabular-nums sm:text-base ${tx.type === 'income' ? 'text-good' : bill ? 'text-muted' : ''}`}>

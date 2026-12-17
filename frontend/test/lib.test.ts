@@ -137,6 +137,25 @@ test('paying the card bill is not a second expense', () => {
   assert.equal(cardBalances(page, sources)[0].owed, 3000);
   assert.equal(cardBalances(after, sources)[0].owed, 0);
 });
+test('a refund to the card is income and lowers what it is owed', () => {
+  const back = { ...t(1000, 'Refund', 'income', 'sal'), intoId: 'cc' };
+  const s = summarize([...page, back], sources);
+  assert.deepEqual([s.income, s.net], [45000, 32500]);
+  assert.deepEqual(s.incomeByPlace, [{ name: 'Not noted', amount: 44000 }, { name: 'Credit Card', amount: 1000 }]);
+  assert.deepEqual(summarize(page, sources).incomeByPlace, []);
+  assert.equal(cardBalances([...page, back], sources)[0].owed, 2000);
+});
+test('a refund comes off this cycle first, then the bill, and off a past cycle once', () => {
+  const card = { ...src('cc', 'card', 'Credit Card'), renewalDay: 5, billingDay: 5 };
+  const on = (date: string, x: Transaction) => ({ ...x, date });
+  const spend = [on('2026-11-20', t(3000, 'TV', 'expense', 'cc')), on('2026-12-10', t(500, 'Shoes', 'expense', 'cc'))];
+  const back = (date: string, n: number) => on(date, { ...t(n, 'Refund', 'income', 'sal'), intoId: 'cc' });
+  const at = (...more: Transaction[]) => { const c = cardCycle(card, [...spend, ...more], '2026-12-17')!; return [c.spent, c.last.spent, c.due]; };
+  assert.deepEqual(at(), [500, 3000, 3000]);
+  assert.deepEqual(at(back('2026-12-12', 200)), [300, 3000, 3000]);
+  assert.deepEqual(at(back('2026-12-12', 700)), [0, 3000, 2800]);
+  assert.deepEqual(at(back('2026-11-25', 1000)), [500, 2000, 2000]);
+});
 test('paise add exactly', () => {
   assert.equal(summarize([t(0.1, 'a', 'expense', 'bank'), t(0.2, 'b', 'expense', 'bank')], sources).expense, 0.3);
 });

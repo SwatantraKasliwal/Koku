@@ -26,6 +26,16 @@ export function SyncBadge() {
   );
 }
 
+export function Credit({ className = '' }: { className?: string }) {
+  return (
+    <footer className={`text-[13px] text-muted ${className}`}>
+      Created and maintained by{' '}
+      <a href="https://avitatechnologies.com/" target="_blank" rel="noopener noreferrer"
+        className="whitespace-nowrap py-2 font-medium text-good underline-offset-4 hover:underline">Avita Technologies</a>
+    </footer>
+  );
+}
+
 export function deleteNote(note: Note) {
   remove('notes', note.id);
   showToast(`“${titleOf(note).slice(0, 30)}” deleted`, () => restore('notes', note.id));

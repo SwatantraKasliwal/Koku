@@ -1,7 +1,7 @@
 'use client';
 
 import { useDeferredValue, useMemo, useState } from 'react';
-import { Apple, ChevronRight, Files, NotebookPen, Search, Settings as Gear, Wallet, X } from 'lucide-react';
+import { Apple, ChevronRight, Files, Flame, NotebookPen, Search, Settings as Gear, Wallet, X } from 'lucide-react';
 import { firstOpenDay, monthOnly, monthStart, relativeDate, shortDate, toISO, today } from '@/lib/dates';
 import { singular } from '@/lib/foodLine';
 import { rupees, summarize } from '@/lib/money';
@@ -10,7 +10,8 @@ import { go, useRoute } from '@/lib/route';
 import { useRows } from '@/lib/store';
 import { useInstall } from '@/lib/ui';
 import type { Note, NoteType } from '@/lib/types';
-import { SyncBadge } from './PageFrame';
+import { useConsistency } from './Consistency';
+import { Credit, SyncBadge } from './PageFrame';
 import { WhatsNew } from './Updates';
 
 const ICON = { normal: NotebookPen, calorie: Apple, money: Wallet } as const;
@@ -103,10 +104,23 @@ function useHistory(words: string[]): Item[] {
   }, [days, supplements, txs, key]);
 }
 
+/** Days tracked in a row: a flame and a number, quiet until the run begins. */
+function Streak({ days }: { days: number }) {
+  return (
+    <span className={`flex shrink-0 items-center gap-1 text-sm font-medium tabular-nums ${days ? 'text-good' : 'text-muted'}`}>
+      <Flame size={15} strokeWidth={2} aria-hidden />
+      <span aria-hidden>{days}<span className="hidden sm:inline">{days === 1 ? ' day' : ' days'}</span></span>
+      <span className="sr-only">{days === 1 ? '1 day in a row' : `${days} days in a row`}</span>
+    </span>
+  );
+}
+
 export default function Home() {
   const { tab } = useRoute();
   const notes = useRows('notes');
   const trackers = useTrackers();
+  const foodRun = useConsistency('calorie').run.current;
+  const moneyRun = useConsistency('money').run.current;
   const install = useInstall();
   const [query, setQuery] = useState('');
   const words = useDeferredValue(query).toLowerCase().split(/\s+/).filter(Boolean);
@@ -122,8 +136,8 @@ export default function Home() {
   const cards = [
     { label: 'All Notes', icon: Files, figure: String(normalCount + trackers.length), current: tab === 'all', open: () => go({ tab: 'all' }, { replace: true }) },
     { label: 'Normal', icon: NotebookPen, figure: String(normalCount), current: tab === 'normal', open: () => go({ tab: 'normal' }, { replace: true }) },
-    { label: 'Calories', icon: Apple, wide: figure('calorie'), open: () => go({ open: 'calorie' }) },
-    { label: 'Money', icon: Wallet, wide: figure('money'), open: () => go({ open: 'money' }) },
+    { label: 'Calories', icon: Apple, wide: figure('calorie'), run: foodRun, open: () => go({ open: 'calorie' }) },
+    { label: 'Money', icon: Wallet, wide: figure('money'), run: moneyRun, open: () => go({ open: 'money' }) },
   ];
 
   return (
@@ -144,16 +158,17 @@ export default function Home() {
         </header>
 
         <nav aria-label="Note types" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {cards.map(({ label, icon: Icon, figure: count, wide, current, open }) => (
+          {cards.map(({ label, icon: Icon, figure: count, wide, run, current, open }) => (
             <button
               key={label} aria-current={current ? 'page' : undefined} onClick={open}
-              className={`flex min-h-[3.25rem] items-center gap-2 card px-2.5 text-left sm:flex-col sm:items-start sm:gap-0 sm:p-3 ${current ? 'card-on' : ''}`}
+              className={`relative flex min-h-[3.25rem] items-center gap-2 card px-2.5 text-left sm:flex-col sm:items-start sm:gap-0 sm:p-3 ${current ? 'card-on' : ''}`}
             >
               <Icon size={19} strokeWidth={1.75} className="shrink-0" aria-hidden />
               <span className="min-w-0 flex-1 text-sm font-medium sm:mt-2.5 sm:text-lg">{label}</span>
               {count !== undefined
                 ? <span className="text-lg font-medium tabular-nums sm:mt-1 sm:text-2xl">{count}</span>
                 : <>
+                    {wide && <span className="sm:absolute sm:right-3 sm:top-3"><Streak days={run ?? 0} /></span>}
                     <ChevronRight size={17} className="shrink-0 text-muted sm:hidden" aria-hidden />
                     <span className="hidden font-medium tabular-nums sm:mt-1 sm:block sm:text-lg sm:leading-8">{wide ?? 'Set up'}</span>
                   </>}
@@ -199,6 +214,7 @@ export default function Home() {
           </p>
         )}
       </main>
+      <Credit className="wrap pb-2 text-center" />
 
       <section aria-labelledby="create" className="pinned glass-up sticky bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
         <div className="wrap">

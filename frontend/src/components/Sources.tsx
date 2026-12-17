@@ -8,8 +8,8 @@ import type { SourceKind } from '@/lib/types';
 import { CardFields, type CardTerms } from './Cards';
 
 export const KINDS: { kind: SourceKind; title: string; hint: string; add: string; ideas: string[] }[] = [
-  { kind: 'income',  title: 'Income sources', hint: 'Where money comes from.', add: 'Add an income source', ideas: ['Salary', 'Freelancing', 'Business', 'Other income'] },
-  { kind: 'account', title: 'Accounts', hint: 'What you pay from.', add: 'Add an account', ideas: ['Bank', 'Cash', 'UPI'] },
+  { kind: 'income',  title: 'Income sources', hint: 'Where money comes from.', add: 'Add an income source', ideas: ['Salary', 'Freelancing', 'Business', 'Refund', 'Cashback', 'Other income'] },
+  { kind: 'account', title: 'Accounts', hint: 'What you pay from and keep money in.', add: 'Add an account', ideas: ['Bank', 'Cash', 'UPI'] },
   { kind: 'card',    title: 'Credit cards', hint: 'Optional. A nickname only, never the card number. Its limit and dates keep track of the bill.', add: 'Add a credit card', ideas: [] },
 ];
 
@@ -97,7 +97,7 @@ export function SourcesEditor() {
       setNote('Keep at least one account to pay from.');
       return;
     }
-    const used = getRows('transactions').some(t => t.sourceId === id || t.cardId === id);
+    const used = getRows('transactions').some(t => t.sourceId === id || t.cardId === id || t.intoId === id);
     if (used) update('money_sources', id, { archived: true }); else remove('money_sources', id);
     setNote(used ? `${s.name} is no longer offered. Past transactions keep its name.` : null);
   };

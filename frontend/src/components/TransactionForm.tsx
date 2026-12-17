@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { firstOpenDay, today } from '@/lib/dates';
 import { looksLikeCardBill, parseAmount, rupees, type CardBalance } from '@/lib/money';
 import { ensurePage } from '@/lib/notes';
-import { insert, remove, restore, update } from '@/lib/store';
+import { getRows, insert, remove, restore, update } from '@/lib/store';
 import { showToast } from '@/lib/ui';
 import type { MoneySource, Transaction, TransactionType } from '@/lib/types';
 import { CardHint, CardSheet, needsTerms } from './Cards';
@@ -13,7 +13,7 @@ import { DatePicker, Select } from './Pickers';
 import { Choices, Field, Sheet } from './ui';
 import { SourcesEditor } from './Sources';
 
-interface Draft { amount: string; description: string; type: TransactionType; sourceId: string; cardId: string; date: string }
+interface Draft { amount: string; description: string; type: TransactionType; sourceId: string; cardId: string; intoId: string; date: string }
 
 const ADD = '+';
 
@@ -26,6 +26,16 @@ function options(type: TransactionType, sources: MoneySource[], keep?: string) {
   return sources.filter(s => s.kind !== 'income' && ok(s)).sort((a, b) => Number(a.kind === 'card') - Number(b.kind === 'card'));
 }
 
+/** Where income can be put: accounts, then cards (a refund or cashback). */
+const places = (sources: MoneySource[], keep?: string | null) => sources
+  .filter(s => s.kind !== 'income' && (!s.archived || s.id === keep))
+  .sort((a, b) => Number(a.kind === 'card') - Number(b.kind === 'card'));
+
+/** Where this source's income went last time. Nothing until it has been answered once. */
+const usualPlace = (sourceId: string) => getRows('transactions')
+  .filter(t => t.type === 'income' && t.sourceId === sourceId && t.intoId)
+  .reduce<Transaction | null>((a, t) => (!a || t.createdAt > a.createdAt ? t : a), null)?.intoId;
+
 function useDraft(start: Draft, sources: MoneySource[], saved?: Transaction) {
   const [draft, setDraft] = useState(start);
   const set = (patch: Partial<Draft>) => setDraft(d => ({ ...d, ...patch }));
@@ -36,11 +46,16 @@ function useDraft(start: Draft, sources: MoneySource[], saved?: Transaction) {
   const cardId = cards.some(c => c.id === draft.cardId) ? draft.cardId : cards[0]?.id ?? '';
   const amount = parseAmount(draft.amount);
   const isBill = draft.type === 'card_payment';
+  const isIncome = draft.type === 'income';
+  const into = places(sources, saved?.intoId);
+  const intoId = !isIncome ? ''
+    : into.find(s => s.id === draft.intoId)?.id
+      ?? (into.length === 1 ? into[0].id : saved?.type === 'income' ? '' : into.find(s => s.id === usualPlace(sourceId))?.id ?? '');
   const row = amount && sourceId && (!isBill || cardId)
-    ? { amount, sourceId, cardId: isBill ? cardId : null, type: draft.type, description: draft.description.trim(), date: draft.date }
+    ? { amount, sourceId, cardId: isBill ? cardId : null, intoId: intoId || null, type: draft.type, description: draft.description.trim(), date: draft.date }
     : null;
   const [asking, setAsking] = useState<MoneySource | null>(null);
-  return { asking, setAsking, draft, set, cards, list, sourceId, cardId, isBill, row };
+  return { asking, setAsking, draft, set, cards, list, sourceId, cardId, isBill, isIncome, into, intoId, row };
 }
 
 type DraftState = ReturnType<typeof useDraft>;
@@ -56,19 +71,25 @@ function TypeChoice({ d }: { d: DraftState }) {
 
 function SourceSelects({ d, onManage }: { d: DraftState; onManage: () => void }) {
   // The first time a card is used, its limit and billing date are asked for.
-  const choose = (sourceId: string) => { d.set({ sourceId }); d.setAsking(needsTerms(sourceId)); };
+  const two = d.isIncome || d.isBill;
+  const choose = (sourceId: string) => { d.set({ sourceId, intoId: '' }); d.setAsking(needsTerms(sourceId)); };
+  // Two of them share a line of their own on a phone.
   return (
-    <>
+    <div className={two ? 'flex w-full gap-2 sm:contents' : 'contents'}>
       <Select
-        className="!w-auto flex-[1_1_7rem]" value={d.sourceId} label={d.draft.type === 'income' ? 'Income source' : 'Paid from'}
+        className={`!w-auto flex-[1_1_7rem] ${two ? '!gap-1 !px-2.5 sm:!gap-2 sm:!px-3' : ''}`} value={d.sourceId} label={d.draft.type === 'income' ? 'Income source' : 'Paid from'}
         options={[...d.list.map(s => ({ value: s.id, label: s.name })), { value: ADD, label: 'Edit list…', action: true }]}
         onChange={id => (id === ADD ? onManage() : choose(id))}
       />
+      {d.isIncome && (
+        <Select className={`!w-auto flex-[1_1_7rem] ${two ? '!gap-1 !px-2.5 sm:!gap-2 sm:!px-3' : ''}`} value={d.intoId} label="Stored in" placeholder="Stored in?" onChange={intoId => d.set({ intoId })}
+          options={d.into.map(s => ({ value: s.id, label: s.kind === 'card' ? `back to ${s.name}` : `into ${s.name}` }))} />
+      )}
       {d.isBill && (
-        <Select className="!w-auto flex-[1_1_7rem]" value={d.cardId} label="Card being paid" onChange={cardId => d.set({ cardId })}
+        <Select className={`!w-auto flex-[1_1_7rem] ${two ? '!gap-1 !px-2.5 sm:!gap-2 sm:!px-3' : ''}`} value={d.cardId} label="Card being paid" onChange={cardId => d.set({ cardId })}
           options={d.cards.map(c => ({ value: c.id, label: `to ${c.name}` }))} />
       )}
-    </>
+    </div>
   );
 }
 
@@ -83,6 +104,12 @@ function BillHint({ d }: { d: DraftState }) {
   );
 }
 
+/** What paying income back to a card does, where it is chosen. */
+function RefundHint({ d }: { d: DraftState }) {
+  const card = d.isIncome && d.into.find(s => s.id === d.intoId && s.kind === 'card');
+  return card ? <p className="text-sm text-muted">Comes off what you owe on {card.name}.</p> : null;
+}
+
 const ManageSources = ({ onClose }: { onClose: () => void }) => (
   <Sheet title="Money sources" onClose={onClose}>
     <div className="pb-2 pt-1"><SourcesEditor /></div>
@@ -93,13 +120,14 @@ const ManageSources = ({ onClose }: { onClose: () => void }) => (
 /** The line being written, pinned under the list. Type, source and day stay for the next one. */
 export function TransactionComposer({ date, sources, cards, min, max }: { date: string; sources: MoneySource[]; cards: CardBalance[]; min: string; max: string }) {
   const d = useDraft({
-    amount: '', description: '', type: 'expense', sourceId: '', cardId: '',
+    amount: '', description: '', type: 'expense', sourceId: '', cardId: '', intoId: '',
     date: date > max ? max : date < min ? min : date,
   }, sources);
   const [managing, setManaging] = useState(false);
   const [bad, setBad] = useState(false);
   const amount = useRef<HTMLInputElement>(null);
   const card = d.draft.type === 'expense' ? d.cards.find(c => c.id === d.sourceId) : undefined;
+  const unplaced = d.isIncome && !d.intoId;
   const owed = d.isBill ? cards.find(c => c.id === d.cardId)?.owed ?? 0 : 0;
 
   return (
@@ -110,6 +138,7 @@ export function TransactionComposer({ date, sources, cards, min, max }: { date: 
         onSubmit={e => {
           e.preventDefault();
           if (!d.row) { setBad(true); amount.current?.focus(); return; }
+          if (unplaced) { setBad(true); return; }
           insert('transactions', { noteId: ensurePage('money', d.row.date), ...d.row });
           d.set({ amount: '', description: '' });
           setBad(false);
@@ -120,7 +149,7 @@ export function TransactionComposer({ date, sources, cards, min, max }: { date: 
           <div className="flex gap-2">
             <div className="relative w-[7.25rem] shrink-0 sm:w-[9rem]">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden>₹</span>
-              <input ref={amount} className="field pl-7 tabular-nums" inputMode="decimal" placeholder="Amount" aria-label="Amount" aria-invalid={bad} autoComplete="off"
+              <input ref={amount} className="field pl-7 tabular-nums" inputMode="decimal" placeholder="Amount" aria-label="Amount" aria-invalid={bad && !d.row} autoComplete="off"
                 value={d.draft.amount} onChange={e => { d.set({ amount: e.target.value }); setBad(false); }} />
             </div>
             <input className="field flex-1" placeholder={d.isBill ? 'Card bill' : 'What for?'}
@@ -131,9 +160,12 @@ export function TransactionComposer({ date, sources, cards, min, max }: { date: 
           <div className="flex flex-wrap gap-2">
             <SourceSelects d={d} onManage={() => setManaging(true)} />
             <DatePicker chip value={d.draft.date} min={min} max={max} onChange={date => d.set({ date })} />
-            <button className="btn-main shrink-0 px-3.5" aria-label="Add"><Plus size={20} aria-hidden className="sm:hidden" /><span className="hidden sm:inline">Add</span></button>
+            {d.isIncome || d.isBill
+              ? <button className="btn-main flex-1 px-3.5 sm:flex-none" aria-label="Add">Add</button>
+              : <button className="btn-main shrink-0 px-3.5" aria-label="Add"><Plus size={20} aria-hidden className="sm:hidden" /><span className="hidden sm:inline">Add</span></button>}
           </div>
           <BillHint d={d} />
+          <RefundHint d={d} />
           {card && <CardHint card={card} onSet={() => d.setAsking(card)} />}
           {owed > 0 && (
             <p className="text-sm text-muted">
@@ -141,8 +173,8 @@ export function TransactionComposer({ date, sources, cards, min, max }: { date: 
               <button type="button" className="min-h-[32px] font-medium text-good" onClick={() => d.set({ amount: String(owed) })}>Pay in full</button>
             </p>
           )}
-          {bad && <p role="alert" className="text-sm text-bad">
-            {parseAmount(d.draft.amount) ? 'Add a source first: choose “Edit list…”.' : 'Enter an amount, such as 500 or 1,250.50.'}
+          {bad && (!d.row || unplaced) && <p role="alert" className="text-sm text-bad">
+            {d.row ? 'Choose where this money is stored: an account, or the card it was paid back to.' : parseAmount(d.draft.amount) ? 'Add a source first: choose “Edit list…”.' : 'Enter an amount, such as 500 or 1,250.50.'}
           </p>}
         </div>
       </form>
@@ -154,7 +186,7 @@ export function TransactionComposer({ date, sources, cards, min, max }: { date: 
 
 export function TransactionEditor({ tx, sources, onClose }: { tx: Transaction; sources: MoneySource[]; onClose: () => void }) {
   const d = useDraft({
-    amount: String(tx.amount), description: tx.description, type: tx.type, sourceId: tx.sourceId, cardId: tx.cardId ?? '', date: tx.date,
+    amount: String(tx.amount), description: tx.description, type: tx.type, sourceId: tx.sourceId, cardId: tx.cardId ?? '', intoId: tx.intoId ?? '', date: tx.date,
   }, sources, tx);
   const [managing, setManaging] = useState(false);
   const [bad, setBad] = useState(false);
@@ -181,10 +213,11 @@ export function TransactionEditor({ tx, sources, onClose }: { tx: Transaction; s
           <input className="field" maxLength={200} value={d.draft.description} onChange={e => d.set({ description: e.target.value })} />
         </Field>
         <div>
-          <span className="mb-1 block text-sm text-muted">{d.draft.type === 'income' ? 'Source' : 'Paid from'}</span>
+          <span className="mb-1 block text-sm text-muted">{d.draft.type === 'income' ? 'Source, and where it is stored' : 'Paid from'}</span>
           <div className="flex flex-wrap gap-3"><SourceSelects d={d} onManage={() => setManaging(true)} /></div>
         </div>
         <BillHint d={d} />
+        <RefundHint d={d} />
         {bad && <p role="alert" className="text-sm text-bad">Enter an amount and choose a source.</p>}
         <div className="flex gap-3">
           <button type="button" className="btn-soft text-bad" onClick={() => {

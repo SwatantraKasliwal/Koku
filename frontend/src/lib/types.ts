@@ -106,6 +106,7 @@ export interface Transaction extends Row {
   type: TransactionType;
   sourceId: string;
   cardId: string | null;     // only for card_payment: the card whose bill was paid
+  intoId?: string | null;    // only for income: the account it went to, or the card it was paid back to
 }
 
 export interface Tables {
