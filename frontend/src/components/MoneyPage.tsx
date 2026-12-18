@@ -25,14 +25,16 @@ export default function MoneyPage({ date }: { date: string }) {
   const month = monthStart(date);
   const oldest = firstOpenDay();
   const page = useMemo(() => all.filter(t => monthStart(t.date) === month), [all, month]);
+  /** Newest first: latest date on top, and within a day the last one added. */
+  const shown = useMemo(() => [...page].reverse(), [page]);
   const summary = useMemo(() => summarize(page, sources), [page, sources]);
   const cards = useMemo(() => cardBalances(all, sources), [all, sources]);
   const edited = page.find(t => t.id === editing);
 
-  const end = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const count = useRef(page.length);
   useEffect(() => {
-    if (page.length > count.current) end.current?.scrollIntoView({ block: 'end' });
+    if (page.length > count.current) top.current?.scrollIntoView({ block: 'nearest' });
     count.current = page.length;
   }, [page.length]);
 
@@ -55,12 +57,12 @@ export default function MoneyPage({ date }: { date: string }) {
         {page.length === 0 && (
           <div className="ruled"><span className="gutter" /><p className="px-3 text-muted">No transactions this month. Add the first one below.</p></div>
         )}
+        <div ref={top} className="scroll-mt-20" />
         <ul>
-          {page.map((t, i) => (
-            <TransactionLine key={t.id} tx={t} sources={sources} day={t.date !== page[i - 1]?.date ? Number(t.date.slice(8)) : ''} onOpen={() => setEditing(t.id)} />
+          {shown.map((t, i) => (
+            <TransactionLine key={t.id} tx={t} sources={sources} day={t.date !== shown[i - 1]?.date ? Number(t.date.slice(8)) : ''} onOpen={() => setEditing(t.id)} />
           ))}
         </ul>
-        <div ref={end} className="scroll-mb-52" />
       </div>
 
       <TransactionComposer key={date} date={date} sources={sources} cards={cards} min={month > oldest ? month : oldest} max={last < today() ? last : today()} />
