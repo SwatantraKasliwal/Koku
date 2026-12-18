@@ -43,10 +43,10 @@ export default function CaloriePage({ date }: { date: string }) {
       <section key={`food ${date}`} aria-labelledby="food" className="paper mt-6 flex-1">
         <PartHead id="food" icon={Utensils} title="Food" note={food.length ? `${food.length} ${food.length === 1 ? 'dish' : 'dishes'} · ${sumDay(food).cal.toLocaleString('en-IN')} kcal` : 'Nothing yet'} />
 
-        <ul>
-          {food.map((f, i) => <FoodLine key={f.id} entry={f} index={i + 1} onOpen={() => setEditing(f.id)} />)}
-        </ul>
         <FoodComposer date={date} today={food} />
+        <ul>
+          {food.map((f, i) => <FoodLine key={f.id} entry={f} index={i + 1} onOpen={() => setEditing(f.id)} />).reverse()}
+        </ul>
       </section>
 
       <DaySummary total={day?.total ?? sumDay([])} targets={t} uncounted={food.filter(f => f.status !== 'ok').length} />

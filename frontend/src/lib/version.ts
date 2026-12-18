@@ -6,6 +6,12 @@ export const APP_NAME = 'Koku';
  */
 export const RELEASES: { version: string; notes: string[] }[] = [
   {
+    version: '1.2.1',
+    notes: [
+      'Newest first: the dish or transaction you just added sits at the top of the list, older ones below it.',
+    ],
+  },
+  {
     version: '1.2.0',
     notes: [
       'Write “Lent 500 to Rahul” in a note, in your own language, and Koku offers to add it to Money. You choose the account.',
