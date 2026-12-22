@@ -19,7 +19,7 @@ function smtpTransport() {
 
 async function viaSmtp(m: Email): Promise<boolean> {
   await smtpTransport().sendMail({
-    from: env.EMAIL_FROM ?? `Koku <${env.SMTP_USER}>`, to: m.to, subject: m.subject, text: m.text, html: m.html,
+    from: env.EMAIL_FROM ?? `Koku <${env.SMTP_USER}>`, replyTo: env.SMTP_USER, to: m.to, subject: m.subject, text: m.text, html: m.html,
     // One-click unsubscribe (RFC 8058): Gmail shows it beside the sender and expects it on regular mail.
     ...(m.unsubscribe && { list: { unsubscribe: m.unsubscribe }, headers: { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } }),
   });

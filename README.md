@@ -77,7 +77,9 @@ browsers stop delivering silent pushes. Needs `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_
 **Daily email.** At 22:30 on each user's clock (time zone from the `X-Time-Zone` header the app
 sends; `Asia/Kolkata` until known), once a day, claimed in `notepad.activity.email_sent_on`. The
 server can't read the notebook, so it goes by what it can see: whether `food_entries` or
-`habit_logs` rows were written that day, for users who have food or habits at all. The email
+`habit_logs` rows were written that day. It goes every night to anyone who uses Koku: what is
+missing, or a well done, plus the thought of the day (`backend/src/notify/quotes.ts`: 60 lines
+picked by date, a full lap before any repeats; the notification gets a different one). The email
 links to `/?open=calorie` and `/?rhythm=week`, carries a one-click unsubscribe (signed link,
 `/api/email/unsubscribe`), and can be turned off in Settings (`/api/email/prefs`). Gmail allows
 about 500 emails a day per account.
