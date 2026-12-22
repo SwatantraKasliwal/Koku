@@ -51,6 +51,23 @@ export function writeDb(db: IDBDatabase, rows: StoredRow[], tables: string, curs
   return finished;
 }
 
+/** The user's data key on this device: a non-extractable CryptoKey, so it can be used, never read. */
+export async function loadKey(userId: string): Promise<CryptoKey | null> {
+  const db = await openDb(userId);
+  try {
+    const key = await result(db.transaction('meta').objectStore('meta').get('dataKey') as IDBRequest<CryptoKey | undefined>);
+    return key ?? null;
+  } finally { db.close(); }
+}
+export async function saveKey(userId: string, key: CryptoKey): Promise<void> {
+  const db = await openDb(userId);
+  try {
+    const tx = db.transaction('meta', 'readwrite');
+    tx.objectStore('meta').put(key, 'dataKey');
+    await done(tx);
+  } finally { db.close(); }
+}
+
 export const deleteDb = (userId: string) => new Promise<void>(resolve => {
   const req = indexedDB.deleteDatabase(name(userId));
   req.onsuccess = req.onerror = req.onblocked = () => resolve();

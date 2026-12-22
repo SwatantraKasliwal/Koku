@@ -6,8 +6,15 @@ export const APP_NAME = 'Koku';
  */
 export const RELEASES: { version: string; notes: string[] }[] = [
   {
-    version: '1.3.0',
+    version: '2.0.0',
     notes: [
+      'End-to-end encryption: everything you write is locked on your device before it is sent. The server keeps it but cannot read it, and neither can the people who run it.',
+      'Choose a passphrase once and save your recovery key. Each device asks for it once, then remembers until you sign out. Nobody can reset it for you.',
+      'Your earlier notes are encrypted the first time you open this version, and the unencrypted copy on the server is then deleted.',
+      'You type your passphrase twice when you choose it, with a check that both match.',
+      'Nightly reminder at 10:30 pm: turn it on in Settings, and Koku tells you if today’s meals aren’t logged or a habit is still open. The message is written on your phone, from your own notes.',
+      'And by email: on a day with no meals logged or no habit ticked, a 10:30 pm email with a link straight to them. Turn it off in Settings or from the email.',
+      'Accounts not opened for 30 days get a warning by notification and email. Still unused 7 days later, the account is deleted with everything in it.',
       'Weekly Rhythm: add the habits you keep up, such as a workout or reading, with a goal of so many times a week, and tick the days you do them.',
       'Each week shows your goal, what you achieved and the difference, as a register on a large screen and one card per habit on a phone.',
       'Hold a day for a rest day: it never counts against the goal. Pause or archive a habit without losing its history.',

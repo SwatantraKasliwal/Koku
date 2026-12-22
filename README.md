@@ -33,17 +33,66 @@ The service worker runs only in production builds.
 ## How it fits together
 
 ```
-browser  memory ⇄ IndexedDB ──/api/sync──▶ Next.js ──proxy──▶ Express ──▶ Postgres
+browser  memory ⇄ IndexedDB ─seal─/api/vault/sync──▶ Next.js ──proxy──▶ Express ──▶ Postgres (ciphertext)
 ```
 
 - `frontend/`: Next.js, React, Tailwind. All screens are one document at `/`.
 - `backend/`: Express, Prisma, zod. Sign-in, sessions, CSRF, rate limits and food search
   are carried over from Thali.
 
-**Sync.** Edits are written to IndexedDB immediately, marked dirty and sent in the
+**Sync.** Edits are written to IndexedDB immediately, marked dirty, sealed and sent in the
 background (`frontend/src/lib/store.ts`). The server keeps the latest edit of each row and
-returns everything changed since the client's cursor (`backend/src/sync/`).
-To add a synced field: a migration, `backend/src/sync/tables.ts`, `frontend/src/lib/types.ts`.
+returns everything changed since the client's cursor (`backend/src/vault/vault.service.ts`).
+To add a synced field: `frontend/src/lib/types.ts` only; a new table also goes in `TABLE_NAMES`
+and `backend/src/sync/tables.ts` (whose list the vault accepts). No migration: the server stores
+sealed rows of any shape.
+
+**Encryption.** End to end, so the server and anyone with database access hold only
+ciphertext (`frontend/src/lib/crypto.ts`):
+
+- Each account has one random AES-256-GCM data key. It never leaves a device unwrapped. The
+  server keeps it twice wrapped (`notepad.vault_keys`): by the passphrase (PBKDF2-SHA-256,
+  600 000 rounds) and by a 160-bit recovery key shown once at setup.
+- A row is JSON, deflated when large, sealed with a fresh IV and bound to its table and id
+  (AES-GCM associated data). The server sees table, id, `updated_at`, `deleted_at`, size.
+- Each device asks for the passphrase once and keeps the key in IndexedDB as a
+  non-extractable `CryptoKey`. Signing out deletes it. Lose both passphrase and recovery key
+  and the data is gone: there is no reset.
+- Changing the passphrase or recovery key rewraps the same data key; nothing is re-encrypted.
+- Rows from before 2.0 sit in the plain tables until the owner's device pulls them
+  (`/api/vault/legacy`), seals and pushes them, then asks for the plain copy to be erased. The
+  server erases only once every plain row has its sealed copy (`backend/src/vault/legacy.ts`).
+- The old `/api/sync` answers 410, so a stale app can't write plain rows again.
+- Not hidden: account email and name (needed for sign-in), food searches sent to the
+  nutrition lookup, and what a device shows once unlocked.
+
+**Reminders.** Web Push, as in Thali (`backend/src/notify/`). Each device subscribes with its
+own time zone; every 5 minutes the server sends a bare "it's time" to devices whose clock has
+passed 22:30 and that haven't had tonight's (claimed in `last_sent_on`, so never twice; a late
+run still sends until midnight). The server can't read the notebook, so the device writes the
+message: the app keeps tonight's text ready in IndexedDB (`frontend/src/lib/tonight.ts`) and
+the service worker shows it (`frontend/public/sw.js`). A notification is always shown, since
+browsers stop delivering silent pushes. Needs `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`.
+
+**Daily email.** At 22:30 on each user's clock (time zone from the `X-Time-Zone` header the app
+sends; `Asia/Kolkata` until known), once a day, claimed in `notepad.activity.email_sent_on`. The
+server can't read the notebook, so it goes by what it can see: whether `food_entries` or
+`habit_logs` rows were written that day, for users who have food or habits at all. The email
+links to `/?open=calorie` and `/?rhythm=week`, carries a one-click unsubscribe (signed link,
+`/api/email/unsubscribe`), and can be turned off in Settings (`/api/email/prefs`). Gmail allows
+about 500 emails a day per account.
+
+**Unused accounts.** Every authenticated request marks the user active (`notepad.activity`,
+at most every 10 minutes). After 30 days without, a warning goes by push and by email
+(SMTP: a Gmail account with an app password in `SMTP_USER`/`SMTP_PASS`). Using the app lifts it. Still unused
+7 days after the warning: every Koku row, the encryption key, the devices and the `public.users`
+row are deleted. If another app's table still refers to that row, it stays and the rest goes.
+A device that comes back gets 401 (or 409 from `/api/vault/sync` if the row stayed) and wipes
+its copy. Migration 012 starts everyone's clock at the day it runs.
+
+**Jobs.** Both run inside the server every 5 minutes. On a host that sleeps when idle, also
+call `POST /api/jobs/run` with `Authorization: Bearer $CRON_SECRET` from an outside scheduler,
+every 5–15 minutes.
 
 **Name.** The visible name is `APP_NAME` in `frontend/src/lib/version.ts` and the two names in
 `frontend/public/manifest.json`. Internal ids (`notepad` schema, cookies, storage keys) stay
@@ -56,20 +105,20 @@ read in *Detailed analysis*.
 **Streaks.** Food and money each count days in a row. An empty day in the past week is asked
 about: a fast or nothing spent keeps the run, forgotten breaks it (`frontend/src/lib/consistency.ts`).
 
-**Database.** Shared with Thali, kept apart by Postgres schema:
+**Database.** Shared with Thali (now switched off), kept apart by Postgres schema:
 
 | Schema | Owner | Koku's use |
 |---|---|---|
-| `notepad` | Koku | everything it stores; created by `backend/migrations/*.sql` |
-| `public` | Thali | `users`: shared sign-in. `profiles`: read only, pre-fills onboarding. `foods`: shared nutrition cache, new lookups are appended |
+| `notepad` | Koku | everything it stores; created by `backend/migrations/*.sql`. Notes live sealed in `vault` |
+| `public` | Thali | `users`: shared sign-in. `foods`: shared nutrition cache, new lookups are appended |
 
 Never run `prisma db push` or `prisma migrate` here: Prisma would see Thali's other tables
 as deleted. `backend/prisma.config.ts` leaves the URL out so those commands fail.
 
 **Thali history.** `003_import_thali.sql` copied every user's days, foods, supplements and
-weights. `007_catch_up_from_thali.sql` brings over anything logged there since: for everyone
-when it first runs, then for each user at sign-in. Thali's tables are only read. What was
-changed or deleted in Koku stays so, and a day with food written in Koku takes none from Thali.
+weights, and `007_catch_up_from_thali.sql` brought over anything logged there later, at
+sign-in. Since 2.0 nothing more is copied (`011_vault.sql` drops the catch-up): Thali is off,
+and its copy would arrive unencrypted.
 
 **Calories.** Targets use Thali's formula; training days can only raise protein, because the
 activity level already covers exercise. Food lines match the user's own past entries, then
@@ -125,5 +174,6 @@ cd frontend && npm test
 cd backend  && TEST_DATABASE_URL=postgresql://localhost/throwaway npm test
 ```
 
-The backend tests need a local database containing Thali's tables plus `npm run db:migrate`,
+The backend tests need a local database containing `public.users` (plus stubs of the Thali
+tables that `006` reads) and `npm run db:migrate`,
 and refuse to run against anything that isn't local.

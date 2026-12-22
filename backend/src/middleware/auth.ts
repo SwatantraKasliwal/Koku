@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { prisma } from '../db/client';
 import { parseCookies, COOKIE, clearAuthCookies } from '../config/cookies';
+import { touch } from '../notify/jobs';
 
 // JWT_SECRET and the users table are shared with Thali, so a session is pinned to
 // this app: a Thali token is not a Notepad session.
@@ -52,6 +53,10 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
       return;
     }
     (req as AuthRequest).userId = userId;
+    // In use: an account in use is never deleted for being idle. The device's time zone
+    // times the daily email.
+    const tz = req.headers['x-time-zone'];
+    touch(userId, typeof tz === 'string' && tz.length <= 64 ? tz : null);
     next();
   } catch (err) {
     // A database hiccup is not a dead session: 503 keeps the client signed in

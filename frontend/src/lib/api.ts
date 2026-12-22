@@ -19,8 +19,11 @@ export class HttpError extends Error {
   }
 }
 
+/** The device's time zone: the server sends the 22:30 email by it. */
+const timeZone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
+
 export async function api<T>(path: string, opts: { body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = timeZone ? { 'X-Time-Zone': timeZone } : {};
   if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';
     const csrf = readCookie('notepad_csrf');

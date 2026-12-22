@@ -21,6 +21,8 @@ import MoneySetup from './MoneySetup';
 import NutritionSetup from './NutritionSetup';
 import { PageFrame } from './PageFrame';
 import Rhythm from './Rhythm';
+import Vault from './Vault';
+import TonightWriter from './TonightWriter';
 import { BillReminder } from './Cards';
 import Splash from './Splash';
 import { UpdatePopup } from './Updates';
@@ -66,9 +68,10 @@ export default function App({ googleClientId }: { googleClientId: string }) {
   return (
     <>
       {auth.phase === 'signed-out' && <Login clientId={googleClientId} expired={auth.expired} />}
-      {auth.phase === 'signed-in' && <><Notebook user={auth.user} /><BillReminder userId={auth.user.id} /></>}
+      {auth.phase === 'locked' && <Vault user={auth.user} />}
+      {auth.phase === 'signed-in' && <><Notebook user={auth.user} /><BillReminder userId={auth.user.id} />{status.loaded && <TonightWriter />}</>}
       <UpdatePopup />
-      <Splash ready={auth.phase === 'signed-out' || (auth.phase === 'signed-in' && status.loaded) || status.state === 'offline' || status.state === 'error'} />
+      <Splash ready={auth.phase === 'signed-out' || auth.phase === 'locked' || (auth.phase === 'signed-in' && status.loaded) || status.state === 'offline' || status.state === 'error'} />
       <ToastHost />
     </>
   );
