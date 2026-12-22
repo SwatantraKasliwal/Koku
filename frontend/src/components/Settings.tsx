@@ -8,6 +8,8 @@ import { resetTours, TOUR_IDS, TOURS, type TourId } from '@/lib/tours';
 import { useRows, useStatus } from '@/lib/store';
 import { getTheme, setTheme, showToast, type Theme } from '@/lib/ui';
 import type { User } from '@/lib/types';
+import Encryption from './Encryption';
+import Reminders from './Reminders';
 import NutritionSetup from './NutritionSetup';
 import { Credit, PageFrame } from './PageFrame';
 import { SourcesEditor } from './Sources';
@@ -83,11 +85,18 @@ export default function Settings({ user }: { user: User }) {
           </Section>
         )}
         {hasMoney && <Section title="Money sources"><SourcesEditor /></Section>}
+        <Section title="Reminders"><Reminders email={user.email} /></Section>
+        <Section title="Encryption"><Encryption /></Section>
         <Section title="Account">
           <div className="flex items-center justify-between gap-3">
             <p className="min-w-0">{user.name ?? user.email}{user.name && <span className="block text-sm text-muted">{user.email}</span>}</p>
             <button className="btn-soft shrink-0" onClick={() => (unsent ? setLeaving(true) : void signOut(user))}>Sign out</button>
           </div>
+          <p className="mt-2 text-sm text-muted">After signing out, this device needs your passphrase again.</p>
+          <p className="mt-2 text-sm text-muted">
+            An account not opened for 30 days gets a warning by notification and email. If it is still unused 7 days later,
+            it is deleted with everything in it.
+          </p>
         </Section>
         <Section title="About"><AboutVersion /><Credit className="mt-2" /></Section>
       </div>

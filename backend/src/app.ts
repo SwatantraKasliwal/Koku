@@ -44,8 +44,8 @@ app.use(
 );
 
 // ── Body parsing (capped to blunt oversized-payload abuse) ────────────────────
-// A sync batch carries whole notes, so this is larger than Thali's 32 kB.
-app.use(express.json({ limit: '1mb' }));
+// A sync batch carries whole notes, sealed and base64-encoded, so this is well above Thali's 32 kB.
+app.use(express.json({ limit: '4mb' }));
 
 // ── App-wide rate limit (flood guard) ────────────────────────────────────────
 app.use(apiLimiter);

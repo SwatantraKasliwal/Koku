@@ -2,6 +2,9 @@ import './loadEnv';
 import { z } from 'zod';
 
 // Same variable names as Thali's backend/.env, so its values can be copied over.
+/** Optional, and a blank `NAME=` line in .env counts as unset. */
+const opt = <T extends z.ZodType>(t: T) => z.preprocess(v => (v === '' ? undefined : v), t.optional());
+
 const schema = z
   .object({
     PORT:             z.string().default('5050'),
@@ -16,6 +19,22 @@ const schema = z
     FDC_API_KEY:      z.string().optional(),
     // Shared rate-limit store, needed only with more than one instance.
     REDIS_URL:        z.string().optional(),
+    // Web Push (the 22:30 reminder and the inactivity warning). Both keys or the feature is
+    // off. Make a pair with: npx web-push generate-vapid-keys
+    VAPID_PUBLIC_KEY:  opt(z.string()),
+    VAPID_PRIVATE_KEY: opt(z.string()),
+    VAPID_SUBJECT:     z.preprocess(v => (v === '' ? undefined : v), z.string().default('mailto:admin@example.com')),
+    // Email for the inactivity warning, over SMTP: a Gmail address with an app password works,
+    // no domain needed. Unset: push only.
+    SMTP_HOST:        opt(z.string()),       // default smtp.gmail.com
+    SMTP_PORT:        opt(z.coerce.number().int().positive()),   // default 465
+    SMTP_USER:        opt(z.string()),       // e.g. koku.reminders@gmail.com
+    SMTP_PASS:        opt(z.string()),       // Gmail: a 16-letter app password, not the account password
+    EMAIL_FROM:       opt(z.string()),       // e.g. "Koku <koku.reminders@gmail.com>"; SMTP default: SMTP_USER
+    // The app's address, for links in emails. Defaults to the first CLIENT_URL.
+    APP_URL:          opt(z.string()),
+    // Lets an outside scheduler run the jobs (POST /api/jobs/run) on hosts that sleep when idle.
+    CRON_SECRET:      opt(z.string().min(16)),
   })
   .superRefine((val, ctx) => {
     if (val.NODE_ENV !== 'production') return;
@@ -41,3 +60,7 @@ if (!parsed.success) {
 export const env = parsed.data;
 
 export const allowedOrigins = env.CLIENT_URL.split(',').map(o => o.trim()).filter(Boolean);
+
+export const pushEnabled = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
+export const emailEnabled = Boolean(env.SMTP_USER && env.SMTP_PASS);
+export const appUrl = env.APP_URL ?? allowedOrigins[0] ?? 'http://localhost:3000';

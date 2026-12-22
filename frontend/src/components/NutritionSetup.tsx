@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { useState } from 'react';
 import { today } from '@/lib/dates';
-import { ACTIVITY_LEVELS, activityIndex, bodyError, computePlan } from '@/lib/nutrition';
+import { ACTIVITY_LEVELS, bodyError, computePlan } from '@/lib/nutrition';
 import { targetsOf } from '@/lib/notes';
 import { getRows, insert, update } from '@/lib/store';
 import type { BodyDetails, NutritionProfile } from '@/lib/types';
@@ -17,24 +16,8 @@ const START: BodyDetails = {
 /** The calorie questions. First time: the whole page. Later: edited from Settings. */
 export default function NutritionSetup({ userId, profile, onDone }: { userId: string; profile?: NutritionProfile; onDone?: () => void }) {
   const [form, setForm] = useState<BodyDetails>(profile ?? START);
-  const [fromThali, setFromThali] = useState(false);
   const [tried, setTried] = useState(false);
-  const touched = useRef(false);
-  const set = (patch: Partial<BodyDetails>) => { touched.current = true; setForm(f => ({ ...f, ...patch })); };
-
-  // Already answered in Thali? Start from those answers.
-  useEffect(() => {
-    if (profile) return;
-    const ctrl = new AbortController();
-    api<Omit<BodyDetails, 'targetWeightKg' | 'trainingDays'> | null>('/thali-profile', { signal: ctrl.signal })
-      .then(t => {
-        if (!t || touched.current) return;
-        setForm(f => ({ ...f, ...t, activityLevel: ACTIVITY_LEVELS[activityIndex(t.activityLevel)].value }));
-        setFromThali(true);
-      })
-      .catch(() => {});   // only a head start: the form works without it
-    return () => ctrl.abort();
-  }, [profile]);
+  const set = (patch: Partial<BodyDetails>) => setForm(f => ({ ...f, ...patch }));
 
   const details: BodyDetails = form.goal === 'maintain' ? { ...form, targetWeightKg: form.weightKg } : form;
   const error = bodyError(details);
@@ -61,7 +44,7 @@ export default function NutritionSetup({ userId, profile, onDone }: { userId: st
         <div>
           <h1 className="text-2xl font-medium">Set your daily targets</h1>
           <p className="mt-1 text-muted">
-            {fromThali ? 'Filled in from your Thali profile. Check it and add what is missing.' : 'Asked once, then used on every calorie page.'}
+            Asked once, then used on every calorie page.
           </p>
         </div>
       )}

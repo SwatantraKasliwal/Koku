@@ -1,12 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { api, HttpError } from './api.ts';
+import { openRow, sealRow, type SealedRow } from './crypto.ts';
 import { deleteDb, loadDb, openDb, writeDb, type StoredRow } from './idb.ts';
 import { TABLE_NAMES, type Row, type TableName, type Tables } from './types.ts';
 
 /**
- * The notebook, local first.
+ * The notebook, local first, end-to-end encrypted.
  *
- *   screen ⇄ memory → IndexedDB → /api/sync → other devices
+ *   screen ⇄ memory → IndexedDB → seal → /api/vault/sync → open → other devices
+ *
+ * Rows are sealed with the user's data key just before they leave the device and opened as
+ * they arrive (crypto.ts). The server only ever holds ciphertext.
  *
  * Every edit lands in memory and IndexedDB at once and is marked dirty; a background
  * loop sends dirty rows and pulls what changed elsewhere. Nothing on screen waits
@@ -29,7 +33,7 @@ export interface Status {
 }
 
 const BATCH_ROWS = 150;
-const BATCH_BYTES = 700_000;      // the server accepts 1 MB
+const BATCH_BYTES = 3_000_000;    // sealed, base64: the server accepts 4 MB
 const SYNC_DELAY = 1_000;
 const POLL_EVERY = 60_000;
 
@@ -37,10 +41,12 @@ const emptyTables = () =>
   Object.fromEntries(TABLE_NAMES.map(t => [t, new Map<string, Entry>()])) as Record<TableName, Map<string, Entry>>;
 
 let userId: string | null = null;
+let dataKey: CryptoKey | null = null;
 let db: IDBDatabase | null = null;
 let channel: BroadcastChannel | null = null;
 let tables = emptyTables();
-const KNOWN = TABLE_NAMES.join();
+/** Sealed rows have a rev sequence of their own: a device from before encryption starts over from 0. */
+const KNOWN = `sealed1:${TABLE_NAMES.join()}`;
 let cursor: number | undefined;
 /** key → updatedAt of a version the server refused; resent only once edited again. */
 const rejected = new Map<string, string>();
@@ -173,6 +179,7 @@ export const restore = (table: TableName, id: string) => setDeleted(table, id, f
 // ─── Syncing ────────────────────────────────────────────────────────────────
 
 interface SyncResponse { cursor: number; more: boolean; rows: Partial<Record<TableName, Row[]>> }
+interface SealedResponse { cursor: number; more: boolean; rows: SealedRow[] }
 
 let syncTimer: ReturnType<typeof setTimeout> | undefined;
 let syncDue = 0;
@@ -180,6 +187,7 @@ let running = false;
 let again = false;
 let failures = 0;
 let onSignedOut = () => {};
+let onErased = () => {};
 
 function schedule(delay: number) {
   const due = Date.now() + delay;
@@ -190,23 +198,42 @@ function schedule(delay: number) {
   syncTimer = setTimeout(() => { syncTimer = undefined; void syncNow(); }, delay);
 }
 
-interface Batch { changes: Partial<Record<TableName, Row[]>>; sent: Map<string, string>; only?: string; full: boolean }
+interface Batch { rows: SealedRow[]; sent: Map<string, string>; full: boolean }
 
-function nextBatch(maxRows: number): Batch {
-  const changes: Batch['changes'] = {};
+/** The next dirty rows, sealed. */
+async function nextBatch(key: CryptoKey, maxRows: number): Promise<Batch> {
+  const rows: SealedRow[] = [];
   const sent = new Map<string, string>();
   let bytes = 0;
   // Parents first, so cutting a batch short never sends a line before its page.
   for (const table of TABLE_NAMES) {
-    for (const e of tables[table].values()) {
+    for (const e of [...tables[table].values()]) {
       if (!e.dirty || isRejected(table, e)) continue;
-      bytes += JSON.stringify(e.row).length * 2;
-      if (sent.size >= maxRows || (sent.size > 0 && bytes > BATCH_BYTES)) return { changes, sent, full: true };
-      (changes[table] ??= []).push(e.row);
+      if (sent.size >= maxRows) return { rows, sent, full: true };
+      const sealed = await sealRow(key, table, e.row);
+      bytes += sealed.data.length + 200;
+      if (sent.size > 0 && bytes > BATCH_BYTES) return { rows, sent, full: true };
+      rows.push(sealed);
       sent.set(`${table}/${e.row.id}`, e.row.updatedAt);
     }
   }
-  return { changes, sent, full: false };
+  return { rows, sent, full: false };
+}
+
+const KNOWN_TABLES = new Set<string>(TABLE_NAMES);
+
+/** Opens what arrived. A row that won't open (altered, or sealed with another key) is left out. */
+async function openAll(key: CryptoKey, res: SealedResponse): Promise<SyncResponse> {
+  const rows: SyncResponse['rows'] = {};
+  for (const s of res.rows) {
+    if (!KNOWN_TABLES.has(s.t)) continue;
+    try {
+      (rows[s.t as TableName] ??= []).push(await openRow(key, s));
+    } catch (err) {
+      console.error('[sync] a row could not be opened', s.t, s.id, err);
+    }
+  }
+  return { cursor: res.cursor, more: res.more, rows };
 }
 
 /** Take the server's copy of a row, unless it was edited here in the meantime. */
@@ -227,21 +254,23 @@ function receive(res: SyncResponse, sent: Map<string, string>) {
 }
 
 export async function syncNow(): Promise<void> {
-  if (!userId || status.state === 'signed-out') return;
+  if (!userId || !dataKey || status.state === 'signed-out') return;
   if (running) { again = true; return; }
   if (!navigator.onLine) { setStatus({ state: 'offline' }); return; }
   running = true;
   const me = userId;
+  const key = dataKey;
   let maxRows = BATCH_ROWS;
   setStatus({ state: 'syncing' });
 
   try {
     for (;;) {
       again = false;
-      const batch = nextBatch(maxRows);
+      const batch = await nextBatch(key, maxRows);
+      if (userId !== me) return;
       let res: SyncResponse;
       try {
-        res = await api<SyncResponse>('/sync', { body: { since: cursor ?? 0, changes: batch.changes } });
+        res = await openAll(key, await api<SealedResponse>('/vault/sync', { body: { since: cursor ?? 0, rows: batch.rows } }));
       } catch (err) {
         if (userId !== me) return;
         // The server refuses something in this batch. Halve it until the one bad
@@ -273,6 +302,12 @@ export async function syncNow(): Promise<void> {
       onSignedOut();
       return;
     }
+    // 409 = the account's key is gone from the server: the account was deleted.
+    if (err instanceof HttpError && err.status === 409) {
+      setStatus({ state: 'signed-out' });
+      onErased();
+      return;
+    }
     failures++;
     setStatus({ state: navigator.onLine && err instanceof HttpError ? 'error' : 'offline' });
     schedule(Math.min(60_000, 3_000 * 2 ** Math.min(failures - 1, 5)));
@@ -292,10 +327,12 @@ const onVisibility = () => {
 const onPageHide = () => { void flush(); };
 let poll: ReturnType<typeof setInterval> | undefined;
 
-export async function openStore(id: string, signedOut: () => void): Promise<void> {
+export async function openStore(id: string, signedOut: () => void, key: CryptoKey, erased: () => void = () => {}): Promise<void> {
   closeStore();
   userId = id;
+  dataKey = key;
   onSignedOut = signedOut;
+  onErased = erased;
   try {
     const opened = await openDb(id);
     if (userId !== id) { opened.close(); return; }
@@ -346,6 +383,7 @@ export function closeStore() {
   db?.close();                 // waits for writes already started
   db = null;
   userId = null;
+  dataKey = null;
   tables = emptyTables();
   cursor = undefined;
   unsaved = new Map();
@@ -356,6 +394,37 @@ export function closeStore() {
   failures = 0;
   status = { state: 'waiting', pending: 0, rejected: 0, loaded: false, storageFailed: false };
   notify();
+}
+
+/**
+ * Rows from before encryption, pulled from the server's plain copy. Each is marked to be
+ * sealed and sent, unless this device holds a later edit of it, which is sent instead.
+ */
+export function importRows(rows: Partial<Record<TableName, Row[]>>) {
+  let any = false;
+  for (const table of TABLE_NAMES) {
+    for (const row of rows[table] ?? []) {
+      const local = tables[table].get(row.id);
+      if (!local || local.row.updatedAt < row.updatedAt) setEntry(table, { row, dirty: true });
+      else if (!local.dirty) setEntry(table, { row: local.row, dirty: true });
+      any = true;
+    }
+  }
+  if (any) { setStatus(status.state === 'synced' ? { state: 'waiting' } : {}); schedule(0); }
+}
+
+/** Resolves once every change on this device is on the server: true, or false if some were refused. */
+export function whenSynced(): Promise<boolean> {
+  return new Promise(resolve => {
+    const check = () => {
+      if (status.state === 'signed-out' || !userId) { listeners.delete(check); resolve(false); return; }
+      if (status.state !== 'synced' || status.pending) return;
+      listeners.delete(check);
+      resolve(status.rejected === 0);
+    };
+    listeners.add(check);
+    check();
+  });
 }
 
 /** Sign-out: take this user's notebook off the device. */

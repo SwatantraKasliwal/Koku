@@ -16,7 +16,9 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * SameSite=Strict already stops a forged cross-site request from carrying the
  * cookie at all.
  */
-const EXEMPT_PATHS = new Set(['/auth/google', '/auth/logout']);
+// /email/unsubscribe is authorised by a signed link, not the session: a mail client's one-click
+// POST, or the page's own button, may arrive with a session cookie but no CSRF header.
+const EXEMPT_PATHS = new Set(['/auth/google', '/auth/logout', '/email/unsubscribe']);
 
 /** Constant-time string compare (guards the token check against timing probes). */
 function safeEqual(a: string, b: string): boolean {

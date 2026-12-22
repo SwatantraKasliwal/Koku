@@ -513,3 +513,122 @@ test('every tour step points at something on a page', async () => {
   }
   assert.deepEqual([isTourId('money'), isTourId('nope'), isTourId(null)], [true, false, false]);
 });
+
+// ─── End-to-end encryption ───────────────────────────────────────────────────
+import {
+  changePassphrase, createVault, isKeyBlob, newRecoveryKey, normalizeRecoveryKey, openRow, passphraseProblem,
+  replaceRecoveryKey, sealRow, unlockWithPassphrase, unlockWithRecovery,
+} from '../src/lib/crypto.ts';
+
+const LOW = 1000;   // rounds: the real figure is 600k, too slow for a test run
+
+test('recovery keys: 32 Crockford characters, read back leniently', () => {
+  const k = newRecoveryKey();
+  assert.match(k, /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){7}$/);
+  assert.notEqual(k, newRecoveryKey());
+  assert.equal(normalizeRecoveryKey(k.toLowerCase().replace(/-/g, ' ')), k);
+  assert.equal(normalizeRecoveryKey('o0il'.repeat(8)), '0011'.repeat(8).match(/.{4}/g)!.join('-'));
+  assert.equal(normalizeRecoveryKey('short'), null);
+  assert.equal(normalizeRecoveryKey('U'.repeat(32)), null);
+});
+
+test('passphrase rules', () => {
+  assert.ok(passphraseProblem('short'));
+  assert.ok(passphraseProblem('aaaaaaaaaaaa'));
+  assert.equal(passphraseProblem('purple tiger runs'), null);
+});
+
+test('vault: passphrase and recovery key both open the same data key; wrong ones do not', async () => {
+  const { key, blob, recoveryKey } = await createVault('correct horse battery', LOW);
+  assert.ok(isKeyBlob(blob));
+  assert.equal(key.extractable, false);
+  assert.ok(!JSON.stringify(blob).includes('correct horse'));
+  const row = { id: '11111111-1111-4111-8111-111111111111', updatedAt: '2026-01-01T00:00:00.000Z', deletedAt: null, body: 'secret diary' };
+  const sealed = await sealRow(key, 'notes', row);
+  assert.ok(!sealed.data.includes('secret'));
+
+  const byPass = await unlockWithPassphrase(blob, 'correct horse battery');
+  const byCode = await unlockWithRecovery(blob, recoveryKey.toLowerCase());
+  assert.deepEqual(await openRow(byPass!, sealed), row);
+  assert.deepEqual(await openRow(byCode!, sealed), row);
+  assert.equal(await unlockWithPassphrase(blob, 'wrong horse battery'), null);
+  assert.equal(await unlockWithRecovery(blob, newRecoveryKey()), null);
+  assert.equal(isKeyBlob({ v: 2 }), false);
+});
+
+test('vault: changing the passphrase or recovery key keeps the data readable', async () => {
+  const { key, blob, recoveryKey } = await createVault('first passphrase', LOW);
+  const sealed = await sealRow(key, 'notes', { id: '22222222-2222-4222-8222-222222222222', updatedAt: 'x', deletedAt: null });
+  assert.equal(await changePassphrase(blob, 'not it at all', 'second passphrase', LOW), null);
+  const b2 = (await changePassphrase(blob, recoveryKey, 'second passphrase', LOW))!;
+  assert.equal(await unlockWithPassphrase(b2, 'first passphrase'), null);
+  assert.ok(await openRow((await unlockWithPassphrase(b2, 'second passphrase'))!, sealed));
+  assert.ok(await unlockWithRecovery(b2, recoveryKey));
+
+  assert.equal(await replaceRecoveryKey(b2, 'first passphrase'), null);
+  const r = (await replaceRecoveryKey(b2, 'second passphrase'))!;
+  assert.equal(await unlockWithRecovery(r.blob, recoveryKey), null);
+  assert.ok(await openRow((await unlockWithRecovery(r.blob, r.recoveryKey))!, sealed));
+});
+
+test('sealed rows: compressed when large, bound to their table and id, tamper-evident', async () => {
+  const { key } = await createVault('another passphrase', LOW);
+  const other = (await createVault('another passphrase', LOW)).key;
+  const id = '33333333-3333-4333-8333-333333333333';
+  const big = { id, updatedAt: '2026-02-02T00:00:00.000Z', deletedAt: null, body: 'dal rice '.repeat(500) };
+  const sealed = await sealRow(key, 'notes', big);
+  assert.ok(sealed.data.length < 2000, 'repetitive text compresses');
+  assert.deepEqual(await openRow(key, sealed), big);
+  // The server's clock and tombstone win.
+  const later = await openRow<typeof big>(key, { ...sealed, updatedAt: '2026-03-03T00:00:00.000Z', deletedAt: '2026-03-03T00:00:00.000Z' });
+  assert.equal(later.updatedAt, '2026-03-03T00:00:00.000Z');
+  assert.equal(later.deletedAt, '2026-03-03T00:00:00.000Z');
+
+  await assert.rejects(openRow(other, sealed));
+  await assert.rejects(openRow(key, { ...sealed, t: 'transactions' }));
+  await assert.rejects(openRow(key, { ...sealed, id: '44444444-4444-4444-8444-444444444444' }));
+  const bytes = Buffer.from(sealed.data, 'base64'); bytes[20] ^= 1;
+  await assert.rejects(openRow(key, { ...sealed, data: bytes.toString('base64') }));
+});
+
+// ─── The 22:30 reminder text ─────────────────────────────────────────────────
+import { openHabits, tonight } from '../src/lib/tonight.ts';
+
+test('nightly reminder: says what is missing, or that all is done', () => {
+  const day = '2026-12-22';   // a Tuesday
+  const st = { createdAt: day, updatedAt: day, deletedAt: null };
+  const h = (name: string, target: number, logs: [string, 'done' | 'rest'][] = [], weekdays = 0): HabitData => ({
+    habit: { id: name, ...st, name, description: '', category: 'health', startDate: '2026-12-01', link: null },
+    goals: [{ id: `${name}g`, ...st, habitId: name, weekStart: '2026-11-30', target, weekdays }],
+    states: [], logs: new Map(logs), auto: new Set(),
+  });
+  const base = { today: day, tracksFood: true, foodDone: false, kcal: 0 };
+
+  // Open habits: not done today, and the week not already won.
+  const won = h('Read', 1, [['2026-12-21', 'done']]);
+  const rested = h('Run', 5, [[day, 'rest']]);
+  const notToday = h('Swim', 1, [], 0b0000001);   // Mondays only
+  assert.deepEqual(openHabits([h('Walk', 5), won, rested, notToday, h('Gym', 3, [[day, 'done']])], day), ['Walk']);
+
+  const both = tonight({ ...base, habits: [h('Walk', 5), h('Yoga', 7)] });
+  assert.equal(both.today.title, 'Before you sleep');
+  assert.match(both.today.body, /No meals logged today, and 2 habits are still open: Walk, Yoga\./);
+  assert.match(tonight({ ...base, habits: [h('Walk', 5)] }).today.body, /Walk is still open/);
+  assert.match(tonight({ ...base, foodDone: true, kcal: 1500, habits: [h('Walk', 5)] }).today.body, /^Walk is still open today\./);
+  assert.match(tonight({ ...base, habits: [] }).today.body, /^No meals logged today\. Add what you ate/);
+  const many = tonight({ ...base, foodDone: true, habits: ['A', 'B', 'C', 'D', 'E'].map(n => h(n, 7)) });
+  assert.match(many.today.body, /5 habits still open today: A, B, C and 2 more\./);
+
+  const done = tonight({ ...base, foodDone: true, kcal: 1850.4, habits: [h('Gym', 3, [[day, 'done']]), won] });
+  assert.equal(done.today.title, 'All done today ✓');
+  assert.equal(done.today.body, '1,850 kcal logged and every habit ticked. See you tomorrow.');
+  assert.equal(tonight({ ...base, foodDone: true, habits: [] }).today.body, 'Food marked. See you tomorrow.');
+  assert.equal(tonight({ ...base, tracksFood: false, habits: [won] }).today.body, 'Every habit ticked. See you tomorrow.');
+
+  // A day the app wasn't opened, and someone tracking nothing at all.
+  assert.match(both.empty.body, /Nothing logged today yet/);
+  assert.match(tonight({ ...base, tracksFood: false, habits: [h('Walk', 5)] }).empty.body, /habits are waiting/);
+  const idle = tonight({ ...base, tracksFood: false, habits: [] });
+  assert.deepEqual([idle.today.title, idle.empty.title], ['Koku', 'Koku']);
+  assert.equal(both.date, day);
+});

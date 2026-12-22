@@ -69,3 +69,58 @@ self.addEventListener('fetch', e => {
     }).catch(async err => (await caches.match(e.request)) ?? Promise.reject(err)));
   }
 });
+
+// ── The 22:30 reminder ──────────────────────────────────────────────────────
+// The server only says it's time: it can't read the notebook. The app keeps tonight's text
+// ready in the "notepad-device" database (src/lib/tonight.ts); a day the app wasn't opened
+// gets the "nothing logged yet" one. A notification is always shown: browsers stop
+// delivering pushes to a site that receives them silently.
+
+const localDate = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const readTonight = () => new Promise(resolve => {
+  const req = indexedDB.open('notepad-device', 1);
+  req.onupgradeneeded = () => req.result.createObjectStore('kv');
+  req.onerror = () => resolve(null);
+  req.onsuccess = () => {
+    const db = req.result;
+    try {
+      const get = db.transaction('kv').objectStore('kv').get('tonight');
+      get.onsuccess = () => { db.close(); resolve(get.result || null); };
+      get.onerror = () => { db.close(); resolve(null); };
+    } catch (_) { db.close(); resolve(null); }
+  };
+});
+
+self.addEventListener('push', e => {
+  let data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (_) { /* not JSON */ }
+  e.waitUntil((async () => {
+    let msg, tag = 'koku-reminder', url = '/';
+    if (data.type === 'nightly') {
+      const t = await readTonight();
+      msg = t ? (t.date === localDate() ? t.today : t.empty)
+              : { title: 'Before you sleep', body: 'Log today’s meals and tick your habits.' };
+    } else {
+      msg = { title: data.title || 'Koku', body: data.body || '' };
+      tag = 'koku-account';
+    }
+    await self.registration.showNotification(msg.title, {
+      body: msg.body, tag, renotify: true,
+      icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+      data: { url },
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return self.clients.openWindow ? self.clients.openWindow(target) : undefined;
+  }));
+});
