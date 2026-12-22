@@ -49,7 +49,7 @@ export function ConsistencyCard({ tracker, date }: { tracker: Tracker; date: str
   const said = asked ? marks.get(asked) : undefined;
 
   return (
-    <section aria-label="Consistency" className="card px-3.5 py-3">
+    <section aria-label="Consistency" data-tour="consistency" className="card px-3.5 py-3">
       <div className="flex items-center gap-3">
         <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${run.current ? 'bg-good-soft text-good' : 'bg-raised text-muted'}`}>
           <Flame size={20} strokeWidth={2} aria-hidden className={run.current ? 'flame' : ''} style={{ '--heat': Math.min(1, run.current / 30) } as React.CSSProperties} />

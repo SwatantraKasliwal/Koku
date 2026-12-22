@@ -1,7 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { signOut } from '@/lib/auth';
+import { go } from '@/lib/route';
+import { resetTours, TOUR_IDS, TOURS, type TourId } from '@/lib/tours';
 import { useRows, useStatus } from '@/lib/store';
 import { getTheme, setTheme, showToast, type Theme } from '@/lib/ui';
 import type { User } from '@/lib/types';
@@ -10,6 +13,41 @@ import { Credit, PageFrame } from './PageFrame';
 import { SourcesEditor } from './Sources';
 import { AboutVersion } from './Updates';
 import { Choices, Sheet } from './ui';
+
+/** Where each tour is shown: its own section, opened fresh. */
+const START: Record<TourId, () => void> = {
+  home: () => go({ tab: 'all', tour: 'home' }),
+  notes: () => go({ note: crypto.randomUUID(), open: 'normal', tour: 'notes' }),
+  calorie: () => go({ open: 'calorie', tour: 'calorie' }),
+  money: () => go({ open: 'money', tour: 'money' }),
+  rhythm: () => go({ rhythm: 'week', tour: 'rhythm' }),
+};
+
+function Tours() {
+  return (
+    <>
+      <p className="-mt-1 pb-2 text-sm text-muted">A short walk through each section. Skip at any step.</p>
+      <ul className="card divide-y divide-[var(--line)] overflow-hidden">
+        {TOUR_IDS.map(id => (
+          <li key={id}>
+            <button onClick={START[id]} className="flex min-h-[3.75rem] w-full items-center gap-3 px-3.5 py-2 text-left hover:bg-raised">
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium leading-snug">{TOURS[id].name}</span>
+                <span className="block text-[13px] leading-snug text-muted">{TOURS[id].summary}</span>
+              </span>
+              <span className="shrink-0 text-[15px] font-medium text-good">Show</span>
+              <ChevronRight size={17} className="-ml-2 shrink-0 text-good" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button className="-ml-1 mt-1 min-h-[44px] px-1 text-[15px] font-medium text-good"
+        onClick={() => { resetTours(); showToast('Each tour shows again the first time its section opens'); }}>
+        Show all tours again
+      </button>
+    </>
+  );
+}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <section className="border-t border-line py-5"><h2 className="mb-3 text-lg font-medium">{title}</h2>{children}</section>;
@@ -32,6 +70,7 @@ export default function Settings({ user }: { user: User }) {
           <Choices label="Theme" value={theme} onChange={t => { pickTheme(t); setTheme(t); }}
             options={[{ value: 'system', label: 'Match device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
         </Section>
+        <Section title="Guided tours"><Tours /></Section>
         {profile && (
           <Section title="Daily targets">
             <div className="flex items-center justify-between gap-3">

@@ -15,6 +15,7 @@ import { ConsistencyCard, useConsistency } from './Consistency';
 import FoodComposer from './FoodComposer';
 import FoodSheet from './FoodSheet';
 import { PageFrame, TrackerTitle } from './PageFrame';
+import { Tour } from './Tour';
 import SupplementEditor from './SupplementEditor';
 import { Count, Meter } from './ui';
 
@@ -51,6 +52,7 @@ export default function CaloriePage({ date }: { date: string }) {
 
       <DaySummary total={day?.total ?? sumDay([])} targets={t} uncounted={food.filter(f => f.status !== 'ok').length} />
       {edited && <FoodSheet key={edited.id} entry={edited} onClose={() => setEditing(null)} />}
+      <Tour id="calorie" />
     </PageFrame>
   );
 }
@@ -70,7 +72,7 @@ function DayStrip({ date, days }: { date: string; days: ReturnType<typeof useCal
   const first = firstOpenDay();
   const { marks } = useConsistency('calorie');
   return (
-    <div role="group" aria-label="Day" className="wrap grid grid-cols-8 gap-1 pb-4">
+    <div role="group" aria-label="Day" data-tour="cal-days" className="wrap grid grid-cols-8 gap-1 pb-4">
       {Array.from({ length: PAST_DAYS + 1 }, (_, i) => addDays(first, i)).map(d => {
         const day = days.get(d);
         const logged = !!day && day.total.cal > 0;
@@ -131,7 +133,7 @@ function Supplements({ date, items, taken }: { date: string; items: Supplement[]
   const edited = items.find(s => s.id === editing);
 
   return (
-    <section aria-labelledby="supplements">
+    <section aria-labelledby="supplements" data-tour="cal-supplements">
       <PartHead id="supplements" icon={Pill} title="Supplements" note={items.length ? `${items.filter(logOf).length} of ${items.length} taken` : 'Repeat every day'} />
       <ul>
         {items.map(s => {
@@ -198,7 +200,7 @@ function DaySummary({ total, targets, uncounted }: { total: Macros; targets: Mac
   if (!targets) return null;
   const left = targets.cal - total.cal;
   return (
-    <section aria-label="Daily total" className="pinned glass-up sticky bottom-0 z-10 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+    <section aria-label="Daily total" data-tour="cal-summary" className="pinned glass-up sticky bottom-0 z-10 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
       <div className="wrap">
         <div className="card px-3.5 py-3">
           <p className="mb-1.5 flex justify-between gap-3 tabular-nums">

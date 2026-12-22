@@ -11,7 +11,11 @@ import { monthFigures, niceMax, type DayFigures } from '../src/lib/analysis.ts';
 import { addMonths, daysOfMonth, firstOpenDay, openDay, addDays, today } from '../src/lib/dates.ts';
 import { adherence, isDue, onDay, stopBefore } from '../src/lib/supplements.ts';
 import { cardCycle, cycleOf } from '../src/lib/cards.ts';
-import type { FoodEntry, MoneySource, Supplement, SupplementLog, Transaction, BodyDetails } from '../src/lib/types.ts';
+import {
+  goalFor, goalText, habitHistory, monthOfWeek, monthReport, percent, shownIn, statusOn, supplementDays, totals, trendOf,
+  weekNote, weekOf, weekResult, weeksOfMonth, type HabitData,
+} from '../src/lib/habits.ts';
+import type { FoodEntry, MoneySource, Supplement, SupplementLog, Transaction, BodyDetails, Habit, HabitGoal, HabitState } from '../src/lib/types.ts';
 
 import { readFileSync } from 'node:fs';
 import { APP_VERSION, RELEASES } from '../src/lib/version.ts';
@@ -365,4 +369,147 @@ test('search finds everything, and adds it up', () => {
   assert.equal(find('500').hits.some(h => h.title === 'Freelance Project'), false);
   assert.equal(find('10 december').hits[0].area, 'food');
   assert.equal(find('zzz').hits.length, 0);
+});
+
+// ─── Weekly Rhythm ──────────────────────────────────────────────────────────
+
+const habit = (id: string, startDate = '2026-11-30', link: Habit['link'] = null): Habit =>
+  ({ ...stamp, id, name: id, description: '', category: 'fitness', startDate, link });
+const goal = (habitId: string, weekStart: string, target: number, weekdays = 0): HabitGoal =>
+  ({ ...stamp, id: `${habitId}${weekStart}`, habitId, weekStart, target, weekdays });
+const state = (habitId: string, date: string, status: HabitState['status']): HabitState => ({ ...stamp, id: `${habitId}${date}`, habitId, date, status });
+const rhythm = (h: Habit, goals: HabitGoal[], days: Record<string, 'done' | 'rest'> = {}, states: HabitState[] = [], auto: string[] = []): HabitData =>
+  ({ habit: h, goals, states, logs: new Map(Object.entries(days)), auto: new Set(auto) });
+const doneOn = (...dates: string[]) => Object.fromEntries(dates.map(d => [d, 'done' as const]));
+// The week of 14 December 2026, looked at once it is over.
+const W = '2026-12-14', AFTER = '2026-12-22';
+const dec = (n: number) => `2026-12-${String(n).padStart(2, '0')}`;
+
+test('weeks run Monday to Sunday, and belong to the month of their Thursday', () => {
+  assert.equal(weekOf('2026-12-22'), '2026-12-21');
+  assert.equal(weekOf('2026-12-27'), '2026-12-21');
+  assert.equal(weekOf('2026-12-21'), '2026-12-21');
+  assert.deepEqual(weeksOfMonth('2026-12-01'), ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']);
+  assert.equal(weeksOfMonth('2027-01-01')[0], '2027-01-04');
+  assert.equal(monthOfWeek('2026-11-30'), '2026-12-01');
+  assert.deepEqual([goalText(5, 0), goalText(1, 0), goalText(7, 0), goalText(3, 0b10101), goalText(7, 127)],
+    ['5 times a week', 'Once a week', 'Every day', 'Mon, Wed, Fri', 'Every day']);
+});
+
+test('goal, achieved and net: the register\'s own example', () => {
+  const rows = [
+    rhythm(habit('Workout'), [goal('Workout', '2026-11-30', 5)], doneOn(dec(14), dec(15), dec(16), dec(18), dec(19))),
+    rhythm(habit('Reading'), [goal('Reading', '2026-11-30', 7)], doneOn(dec(14), dec(15), dec(16), dec(17), dec(18), dec(19))),
+    rhythm(habit('Walking'), [goal('Walking', '2026-11-30', 7)], doneOn(...[14, 15, 16, 17, 18, 19, 20].map(dec))),
+    rhythm(habit('Meditation'), [goal('Meditation', '2026-11-30', 4)], doneOn(dec(14), dec(15), dec(16), dec(17), dec(20))),
+  ];
+  const r = rows.map(d => weekResult(d, W, AFTER));
+  assert.deepEqual(r.map(x => [x.goal, x.achieved, x.net]), [[5, 5, 0], [7, 6, -1], [7, 7, 0], [4, 5, 1]]);
+  assert.equal(r[3].rate, 1.25);
+  assert.equal(r[1].days[6].state, 'empty');          // any days will do: not one missed day
+  const t = totals(r);
+  // Meditation's extra one doesn't make up for Reading's missing one.
+  assert.deepEqual([t.goal, t.achieved, t.capped, t.met, t.entries, t.remaining], [23, 23, 22, 3, 4, 1]);
+  assert.equal(percent(t.rate), '96%');
+});
+
+test('days before the start, rest days and paused days ask nothing', () => {
+  // Began on Thursday: four days left, so a goal of 5 asks 4.
+  assert.equal(weekResult(rhythm(habit('h', dec(17)), [goal('h', W, 5)]), W, AFTER).goal, 4);
+  assert.equal(weekResult(rhythm(habit('h', dec(17)), [goal('h', W, 5)]), W, AFTER).days[0].state, 'before');
+  // Every day, with two rest days: five asked, and the rest days are not misses.
+  const rested = weekResult(rhythm(habit('h'), [goal('h', '2026-11-30', 7)], { [dec(19)]: 'rest', [dec(20)]: 'rest' }), W, AFTER);
+  assert.deepEqual([rested.goal, rested.days[5].state, rested.days[6].state], [5, 'rest', 'rest']);
+  // A goal of 5 never needs to shrink for two rest days in a week of seven.
+  assert.equal(weekResult(rhythm(habit('h'), [goal('h', '2026-11-30', 5)], { [dec(19)]: 'rest', [dec(20)]: 'rest' }), W, AFTER).goal, 5);
+  // Paused from Wednesday, back on Saturday: Mon, Tue, Sat, Sun active.
+  const paused = rhythm(habit('h'), [goal('h', '2026-11-30', 5)], {}, [state('h', dec(16), 'paused'), state('h', dec(19), 'active')]);
+  const p = weekResult(paused, W, AFTER);
+  assert.deepEqual([p.goal, p.days[2].state, p.days[5].state], [4, 'inactive', 'empty']);
+  assert.equal(statusOn(paused.states, dec(17)), 'paused');
+  assert.equal(statusOn(paused.states, dec(10)), 'active');
+  // Archived for the whole week: not on its register.
+  const gone = weekResult(rhythm(habit('h'), [goal('h', '2026-11-30', 5)], {}, [state('h', dec(1), 'archived')]), W, AFTER);
+  assert.deepEqual([gone.goal, shownIn(gone)], [0, false]);
+  assert.equal(totals([gone]).rate, null);
+});
+
+test('chosen days: a missed one shows, a day off is no miss, an extra day still counts', () => {
+  const mwf = rhythm(habit('h'), [goal('h', '2026-11-30', 3, 0b10101)], doneOn(dec(14), dec(15)));
+  const r = weekResult(mwf, W, AFTER);
+  assert.deepEqual(r.days.map(c => c.state), ['done', 'done', 'missed', 'off', 'missed', 'off', 'off']);
+  assert.deepEqual([r.goal, r.achieved, r.net], [3, 2, -1]);
+  // The current week: today is open, later days to come.
+  const now = weekResult(mwf, '2026-12-21', '2026-12-23');
+  assert.deepEqual(now.days.map(c => c.state).slice(0, 5), ['missed', 'off', 'open', 'off', 'future']);
+  assert.equal(now.finished, false);
+  assert.equal(weekNote(now, '2026-12-23'), '3 to go · 2 days left');
+});
+
+test('a new goal holds from its week on; earlier weeks keep theirs', () => {
+  const d = rhythm(habit('h'), [goal('h', '2026-11-30', 3), goal('h', W, 6)]);
+  assert.equal(goalFor(d.goals, '2026-12-07')?.target, 3);
+  assert.equal(goalFor(d.goals, W)?.target, 6);
+  assert.equal(goalFor(d.goals, '2026-11-23'), null);
+  assert.equal(weekResult(d, '2026-12-07', AFTER).goal, 3);
+  assert.equal(weekResult(d, '2026-11-23', AFTER).days[0].state, 'before');
+});
+
+test('a day done elsewhere in the app counts once, ticked or not', () => {
+  const d = rhythm(habit('h', '2026-11-30', 'food'), [goal('h', '2026-11-30', 7)], doneOn(dec(15)), [], [dec(14), dec(15)]);
+  const r = weekResult(d, W, AFTER);
+  assert.equal(r.achieved, 2);
+  assert.deepEqual([r.days[0].auto, r.days[1].auto], [true, false]);
+  const supplements: Supplement[] = [
+    { ...stamp, id: 'a', name: 'A', dose: '', nutrition: null, startDate: dec(1), endDate: null },
+    { ...stamp, id: 'b', name: 'B', dose: '', nutrition: null, startDate: dec(10), endDate: null },
+  ];
+  const log = (supplementId: string, date: string): SupplementLog => ({ ...stamp, id: supplementId + date, supplementId, date, dose: '', nutrition: null });
+  assert.deepEqual([...supplementDays(supplements, [log('a', dec(5)), log('a', dec(12)), log('a', dec(13)), log('b', dec(13))])].sort(), [dec(5), dec(13)]);
+});
+
+test('the month: rate, ranking, new and stopped habits, trend', () => {
+  const walk = rhythm(habit('Walking'), [goal('Walking', '2026-11-30', 7)], doneOn(...Array.from({ length: 20 }, (_, i) => dec(i + 1))));
+  const read = rhythm(habit('Reading'), [goal('Reading', '2026-11-30', 4)], doneOn(dec(1), dec(8), dec(9), dec(15), dec(16), dec(17)));
+  const yoga = rhythm(habit('Yoga', dec(9)), [goal('Yoga', dec(7), 2)], doneOn(dec(10), dec(16), dec(17), dec(18)), [state('Yoga', dec(19), 'paused')]);
+  const m = monthReport([walk, read, yoga], '2026-12-01', AFTER);
+  assert.deepEqual(m.counted, ['2026-11-30', '2026-12-07', '2026-12-14']);
+  assert.equal(m.partial, false);
+  assert.deepEqual(m.ranking.map(r => [r.habit.name, Math.round(r.rate * 100)]), [['Walking', 95], ['Yoga', 75], ['Reading', 50]]);
+  assert.deepEqual(m.introduced.map(i => [i.habit.name, i.status]), [['Yoga', 'paused']]);
+  assert.deepEqual(m.stopped.map(s => [s.habit.name, s.status, s.lastActive, s.days]), [['Yoga', 'paused', dec(18), 10]]);
+  assert.equal(m.habits, 3);
+  assert.equal(m.weeks.length, 4);
+  assert.equal(m.weeks[3].finished, false);
+  assert.equal(m.trend, 'up');
+  assert.deepEqual([trendOf([0.9, 0.6]), trendOf([0.7, 0.72]), trendOf([0.5])], ['down', 'steady', null]);
+  // Nothing finished yet this month: the current week alone, marked as so far.
+  assert.equal(monthReport([walk], '2027-01-01', '2027-01-06').partial, true);
+  assert.equal(monthReport([walk], '2027-02-01', '2027-01-06').weeks.length, 0);
+});
+
+test('one habit over its life', () => {
+  const d = rhythm(habit('h', dec(1)), [goal('h', '2026-11-30', 2)], doneOn(dec(1), dec(2), dec(8), dec(16)), [state('h', dec(20), 'archived')]);
+  const h = habitHistory(d, AFTER);
+  assert.equal(h.weeks.length, 4);
+  assert.equal(h.done, 4);
+  assert.equal(h.status, 'archived');
+  assert.equal(h.activeDays, 19);
+  assert.equal(percent(h.overall.rate), '67%');           // 2 + 1 + 1 of 2 + 2 + 2
+  assert.deepEqual(h.months.map(x => x.month), ['2026-12-01']);
+});
+
+test('every tour step points at something on a page', async () => {
+  const { TOURS, TOUR_IDS, isTourId } = await import('../src/lib/tours.ts');
+  const { readdirSync } = await import('node:fs');
+  const dir = new URL('../src/components/', import.meta.url);
+  const marked = new Set(readdirSync(dir).flatMap(f => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/data-tour="([a-z-]+)"/g)].map(m => m[1])));
+  for (const id of TOUR_IDS) {
+    assert.ok(TOURS[id].steps.length >= 2, id);
+    for (const s of TOURS[id].steps) {
+      assert.ok(s.title && s.text, `${id}: ${s.title}`);
+      if (s.target) assert.ok(marked.has(s.target), `${id}: nothing is marked data-tour="${s.target}"`);
+    }
+  }
+  assert.deepEqual([isTourId('money'), isTourId('nope'), isTourId(null)], [true, false, false]);
 });

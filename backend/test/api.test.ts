@@ -69,6 +69,7 @@ test('saves every table and returns exactly what was sent', async () => {
     id: uuid(), ...stamp(), name: 'Whey', dose: '30 g', startDate: '2026-12-01', endDate: null,
     nutrition: { cal: 120, protein: 24, carbs: 3, fat: 1.5 },
   };
+  const habit = { id: uuid(), ...stamp(), name: 'Workout', description: '30 min', category: 'fitness', startDate: '2026-12-15', link: null };
   const sent = {
     notes: [n],
     nutrition_profiles: [{
@@ -86,6 +87,10 @@ test('saves every table and returns exactly what was sent', async () => {
       calories: 232.5, protein: 18.9, carbs: 1.65, fat: 15.9, status: 'ok',
     }],
     transactions: [tx(n.id, bank.id), tx(n.id, bank.id, { type: 'card_payment', cardId: card.id }), tx(n.id, bank.id, { type: 'income', intoId: card.id }), tx(n.id, bank.id, { type: 'lent', person: 'राहुल', fromNoteId: n.id })],
+    habits: [habit, { ...habit, id: uuid(), name: 'Weigh in', link: 'weight' }],
+    habit_goals: [{ id: uuid(), ...stamp(), habitId: habit.id, weekStart: '2026-12-14', target: 5, weekdays: 0 }, { id: uuid(), ...stamp(), habitId: habit.id, weekStart: '2026-12-21', target: 3, weekdays: 0b10101 }],
+    habit_states: [{ id: uuid(), ...stamp(), habitId: habit.id, date: '2026-12-18', status: 'paused' }],
+    habit_logs: [{ id: uuid(), ...stamp(), habitId: habit.id, date: '2026-12-15', status: 'done' }, { id: uuid(), ...stamp(), habitId: habit.id, date: '2026-12-16', status: 'rest' }],
   };
   await push(token, sent);
   const pulled = await push(token, {});
@@ -94,6 +99,18 @@ test('saves every table and returns exactly what was sent', async () => {
     assert.deepEqual([...pulled.rows[table]].sort(byId), [...rows].sort(byId), table);
   }
   assert.deepEqual((await push(token, {}, pulled.cursor)).rows, {});
+});
+
+test('a habit keeps one row per day and week, and refuses a week that does not start on Monday', async () => {
+  const { token } = await newUser();
+  const habit = { id: uuid(), ...stamp(), name: 'Read', description: '', category: 'learning', startDate: '2026-12-21', link: null };
+  await push(token, { habits: [habit] });
+  const log = { id: uuid(), ...stamp(), habitId: habit.id, date: '2026-12-21', status: 'done' };
+  await push(token, { habit_logs: [log] });
+  const twice = await post(token, { since: 0, changes: { habit_logs: [{ ...log, id: uuid() }] } });
+  assert.equal(twice.status, 422);
+  const tuesday = await post(token, { since: 0, changes: { habit_goals: [{ id: uuid(), ...stamp(), habitId: habit.id, weekStart: '2026-12-22', target: 3, weekdays: 0 }] } });
+  assert.equal(tuesday.status, 422);
 });
 
 test('users cannot read, overwrite or attach to each other\'s rows', async () => {

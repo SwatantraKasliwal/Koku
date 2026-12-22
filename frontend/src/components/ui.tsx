@@ -75,6 +75,16 @@ export function Meter({ label, value, max }: { label: string; value: number; max
   );
 }
 
+/** A thin bar for a share of a goal. Never red: going past it is good. */
+export function Progress({ rate, label }: { rate: number | null; label: string }) {
+  const value = Math.round(Math.min(1, rate ?? 0) * 100);
+  return (
+    <div role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} className="h-1.5 overflow-hidden rounded-full bg-raised">
+      <div className="bar h-full rounded-full bg-good" style={{ width: `${value}%` }} />
+    </div>
+  );
+}
+
 /** `group`: for controls that open a pane, which must not sit inside a <label>. */
 export function Field({ label, hint, group, children }: { label: string; hint?: string; group?: boolean; children: React.ReactNode }) {
   const Box = group ? 'div' : 'label';

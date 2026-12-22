@@ -6,6 +6,17 @@ export const APP_NAME = 'Koku';
  */
 export const RELEASES: { version: string; notes: string[] }[] = [
   {
+    version: '1.3.0',
+    notes: [
+      'Weekly Rhythm: add the habits you keep up, such as a workout or reading, with a goal of so many times a week, and tick the days you do them.',
+      'Each week shows your goal, what you achieved and the difference, as a register on a large screen and one card per habit on a phone.',
+      'Hold a day for a rest day: it never counts against the goal. Pause or archive a habit without losing its history.',
+      'Insights: each month’s completion rate, the weeks compared, your most consistent habits, and what you began or stopped.',
+      'A habit can count itself from Calories, Money, weight or supplements, so nothing is ticked twice.',
+      'Guided tours: each section shows you around the first time you open it. Skip any time, or replay one from Settings.',
+    ],
+  },
+  {
     version: '1.2.1',
     notes: [
       'Newest first: the dish or transaction you just added sits at the top of the list, older ones below it.',

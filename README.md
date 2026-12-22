@@ -93,6 +93,21 @@ written note is read line by line for them; the words, by language, are in
 `frontend/src/lib/loanWords.ts`. Nothing is recorded unasked: the note offers it, the user picks
 the account. The transaction keeps the note's id, and a line that changes later offers an update.
 
+**Weekly Rhythm.** Habits with a weekly goal, after the Weekly Rhythm Register of *The Compound
+Effect* (`frontend/src/lib/habits.ts`, screens in `Rhythm.tsx`, `RhythmInsights.tsx`, `HabitEditor.tsx`).
+History is never rewritten: a new goal is a `habit_goals` row from its week on, a pause or archive a
+`habit_states` row from its day on, and every week is judged by the rows in force then. Days are one
+`habit_logs` row per habit and day (`done`, or `rest`: left out on purpose). A week asks the goal less
+days before the start, paused or rested; *net* is achieved − goal. Month figures cap each habit at its
+goal, so extras never make up for another habit, and a week counts in the month of its Thursday. A
+habit linked to Calories, Money, weight or supplements is done on the days those record it; those days
+are worked out, never stored, so nothing is counted twice.
+
+**Tours.** One short guided tour per section (`frontend/src/lib/tours.ts`, `components/Tour.tsx`),
+shown once per device the first time the section opens, skippable, and replayed from Settings. A step
+points at an element marked `data-tour="…"`; a step whose element is missing is told mid-screen, or left
+out when `optional`. Renaming a marked element means updating its step (a test checks they match).
+
 **Search.** One index over everything on the device (`frontend/src/lib/search.ts`), so it works
 offline. Figures on top are totals of all that matched, not only of what is listed.
 

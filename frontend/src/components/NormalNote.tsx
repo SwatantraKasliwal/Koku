@@ -6,6 +6,7 @@ import { insert, update } from '@/lib/store';
 import type { Note } from '@/lib/types';
 import { NoteLinks, NoteLoans } from './Loans';
 import { PageFrame } from './PageFrame';
+import { Tour } from './Tour';
 import { GrowingText } from './ui';
 
 /** `note` is undefined until the first keystroke of a new note. */
@@ -27,7 +28,7 @@ export default function NormalNote({ id, note }: { id: string; note?: Note }) {
   return (
     <PageFrame note={note}>
       <div className="paper flex flex-1 flex-col">
-        <div className="ruled" style={{ paddingLeft: 'var(--gutter)' }}>
+        <div className="ruled" data-tour="note-title" style={{ paddingLeft: 'var(--gutter)' }}>
           <GrowingText
             ref={title}
             singleLine
@@ -46,6 +47,7 @@ export default function NormalNote({ id, note }: { id: string; note?: Note }) {
         <GrowingText
           ref={body}
           value={note?.content ?? ''}
+          data-tour="note-body"
           placeholder="Start writing"
           aria-label="Note"
           maxLength={200_000}
@@ -55,6 +57,7 @@ export default function NormalNote({ id, note }: { id: string; note?: Note }) {
         />
       </div>
       {note && <NoteLoans note={note} />}
+      <Tour id="notes" />
     </PageFrame>
   );
 }

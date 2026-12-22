@@ -19,7 +19,7 @@ export default function FoodComposer({ date, today }: { date: string; today: Foo
     if (added) requestAnimationFrame(() => row.current?.scrollIntoView({ block: 'nearest' }));
   }, []);
   return (
-    <div ref={row} className="scroll-mb-52 scroll-mt-20">
+    <div ref={row} data-tour="cal-food" className="scroll-mb-52 scroll-mt-20">
       <button className="ruled w-full text-left text-muted" aria-label="Add food" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <span className="gutter" aria-hidden><Plus size={16} /></span>
         <span className="px-3">Search a dish, e.g. rice</span>
