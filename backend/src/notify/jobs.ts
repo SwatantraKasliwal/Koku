@@ -2,6 +2,7 @@ import { prisma } from '../db/client';
 import { appUrl, env } from '../config/env';
 import { sendEmail } from './email';
 import { unsubscribeUrl } from './unsubscribe';
+import { quoteFor } from './quotes';
 import { sendTo, sendToUser, type Sub } from './push';
 
 // ─── Activity ───────────────────────────────────────────────────────────────
@@ -33,13 +34,13 @@ export const REMIND_AT = '22:30';
  * send, until midnight on the device.
  */
 export async function runNightly(now = new Date()): Promise<number> {
-  const due = await prisma.$queryRaw<Sub[]>`
+  const due = await prisma.$queryRaw<(Sub & { day: string })[]>`
     UPDATE notepad.push_subscriptions s
     SET last_sent_on = (${now}::timestamptz AT TIME ZONE s.tz)::date
     WHERE (${now}::timestamptz AT TIME ZONE s.tz)::time >= ${REMIND_AT}::time
       AND s.last_sent_on IS DISTINCT FROM (${now}::timestamptz AT TIME ZONE s.tz)::date
-    RETURNING s.endpoint, s.p256dh, s.auth`;
-  return sendTo(due, { type: 'nightly' });
+    RETURNING s.endpoint, s.p256dh, s.auth, to_char((${now}::timestamptz AT TIME ZONE s.tz)::date, 'YYYY-MM-DD') AS day`;
+  return sendTo(due, s => ({ type: 'nightly', quote: quoteFor(s.day) }));
 }
 
 // ─── The 22:30 email ────────────────────────────────────────────────────────
@@ -48,7 +49,7 @@ export async function runNightly(now = new Date()): Promise<number> {
 export const DEFAULT_TZ = 'Asia/Kolkata';
 
 interface Due { id: string; email: string; name: string | null; tz: string; day: string }
-interface DayStatus { tracksFood: boolean; tracksHabits: boolean; foodToday: boolean; habitsToday: boolean }
+interface DayStatus { uses: boolean; tracksFood: boolean; tracksHabits: boolean; foodToday: boolean; habitsToday: boolean }
 
 /**
  * What the server can tell without reading anything: which kinds of rows exist, and whether
@@ -60,6 +61,11 @@ async function dayStatus(userId: string, day: string, tz: string): Promise<DaySt
     WITH v AS (SELECT tbl, updated_at FROM notepad.vault WHERE user_id = ${userId}::uuid AND deleted_at IS NULL),
          span AS (SELECT (${day}::date::timestamp AT TIME ZONE ${tz}) AS a, ((${day}::date + 1)::timestamp AT TIME ZONE ${tz}) AS b)
     SELECT
+      EXISTS (SELECT 1 FROM notepad.vault_keys WHERE user_id = ${userId}::uuid)
+        OR EXISTS (SELECT 1 FROM v)
+        OR EXISTS (SELECT 1 FROM notepad.notes WHERE user_id = ${userId}::uuid AND deleted_at IS NULL)
+        OR EXISTS (SELECT 1 FROM notepad.habits WHERE user_id = ${userId}::uuid AND deleted_at IS NULL)
+        OR EXISTS (SELECT 1 FROM notepad.money_sources WHERE user_id = ${userId}::uuid AND deleted_at IS NULL) AS uses,
       EXISTS (SELECT 1 FROM v WHERE tbl IN ('nutrition_profiles', 'food_entries'))
         OR EXISTS (SELECT 1 FROM notepad.nutrition_profiles WHERE user_id = ${userId}::uuid AND deleted_at IS NULL)
         OR EXISTS (SELECT 1 FROM notepad.food_entries WHERE user_id = ${userId}::uuid AND deleted_at IS NULL) AS "tracksFood",
@@ -70,32 +76,49 @@ async function dayStatus(userId: string, day: string, tz: string): Promise<DaySt
   return s;
 }
 
-/** The email, or null when there's nothing to remind about. */
-export function dailyEmail(u: { name: string | null }, s: DayStatus, unsubscribe: string) {
+/**
+ * Tonight's email: what is still missing with a link straight to it, or a well done, and
+ * always the thought of the day. null only for someone who has never used Koku.
+ */
+export function dailyEmail(u: { name: string | null }, s: DayStatus, unsubscribe: string, quote: string) {
+  if (!s.uses) return null;
   const food = s.tracksFood && !s.foodToday;
   const habits = s.tracksHabits && !s.habitsToday;
-  if (!food && !habits) return null;
   const meals = `${appUrl}/?open=calorie`, ticks = `${appUrl}/?rhythm=week`;
-  const subject = food && habits ? 'Before you sleep: log today’s meals and habits'
-    : food ? 'Before you sleep: log today’s meals' : 'Before you sleep: tick today’s habits';
-  const line = food && habits ? 'You haven’t logged any meals in Koku today, and no habits are ticked yet.'
-    : food ? 'You haven’t logged any meals in Koku today.' : 'No habits are ticked in Koku today yet.';
+  let subject: string, line: string;
+  let links: [string, string][];
+  if (food || habits) {
+    subject = food && habits ? 'Before you sleep: log today’s meals and habits'
+      : food ? 'Before you sleep: log today’s meals' : 'Before you sleep: tick today’s habits';
+    line = (food && habits ? 'You haven’t logged any meals in Koku today, and no habits are ticked yet.'
+      : food ? 'You haven’t logged any meals in Koku today.' : 'No habits are ticked in Koku today yet.') + ' It takes a minute:';
+    links = [...(food ? [['Log today’s meals', meals] as [string, string]] : []), ...(habits ? [['Tick today’s habits', ticks] as [string, string]] : [])];
+  } else if (s.tracksFood || s.tracksHabits) {
+    subject = 'All done today, well done';
+    line = `${[s.tracksFood && 'Meals logged', s.tracksHabits && (s.tracksFood ? 'habits ticked' : 'Habits ticked')].filter(Boolean).join(' and ')} today. Well done — see you tomorrow.`;
+    links = [['Open Koku', appUrl]];
+  } else {
+    subject = 'A thought for tonight';
+    line = 'Koku is ready when you are: log a meal or start a habit, and it will keep count for you.';
+    links = [['Log a meal', meals], ['Start a habit', ticks]];
+  }
   const hi = `Hi${u.name ? ` ${u.name.split(' ')[0]}` : ''},`;
-  const links: [string, string][] = [...(food ? [['Log today’s meals', meals] as [string, string]] : []), ...(habits ? [['Tick today’s habits', ticks] as [string, string]] : [])];
-  const text = [hi, '', `${line} It takes a minute:`, '', ...links.map(([l, u]) => `${l}: ${u}`), '', 'Already done? Then it’s on another device that hasn’t synced, or you can ignore this.', '', `Don’t want these emails? ${unsubscribe}`].join('\n');
+  // The day's thought first, then the day. Plain and personal on purpose: no buttons, banners or
+  // coloured boxes, which mail filters read as marketing.
+  const text = [`“${quote}”`, '', hi, '', line, '', ...links.map(([l, h]) => `${l}: ${h}`), '', '— Koku', '', `Don’t want these emails? ${unsubscribe}`].join('\n');
   const esc = (x: string) => x.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-  const button = ([l, href]: [string, string]) =>
-    `<a href="${esc(href)}" style="display:inline-block;margin:0 8px 8px 0;padding:12px 18px;border-radius:10px;background:#15803d;color:#fff;text-decoration:none;font-weight:600">${esc(l)}</a>`;
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111;max-width:480px">
-<p>${esc(hi)}</p><p>${esc(line)} It takes a minute:</p><p>${links.map(button).join('')}</p>
-<p style="color:#666;font-size:13px">Already done? Then it’s on another device that hasn’t synced, or you can ignore this.</p>
-<p style="color:#666;font-size:12px"><a href="${esc(unsubscribe)}" style="color:#666">Stop these daily emails</a></p></div>`;
+  const link = ([l, href]: [string, string]) => `<a href="${esc(href)}">${esc(l)}</a>`;
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#111;max-width:520px">
+<p style="font-size:18px;font-style:italic;margin:0 0 20px">“${esc(quote)}”</p>
+<p>${esc(hi)}</p><p>${esc(line)}</p><p>${links.map(link).join('<br>')}</p>
+<p>— Koku</p>
+<p style="color:#666;font-size:12px">Don’t want these emails? <a href="${esc(unsubscribe)}" style="color:#666">Unsubscribe</a></p></div>`;
   return { subject, text, html };
 }
 
 /**
  * Everyone who wants it, whose own clock has passed 22:30 and who hasn't had tonight's:
- * claimed first, then emailed only if a meal or habit is missing today.
+ * claimed first, then emailed, missed day or not.
  */
 export async function runDailyEmail(now = new Date()): Promise<number> {
   const due = await prisma.$queryRaw<Due[]>`
@@ -110,7 +133,7 @@ export async function runDailyEmail(now = new Date()): Promise<number> {
   let sent = 0;
   for (const u of due) {
     const unsubscribe = unsubscribeUrl(u.id);
-    const mail = dailyEmail(u, await dayStatus(u.id, u.day, u.tz), unsubscribe);
+    const mail = dailyEmail(u, await dayStatus(u.id, u.day, u.tz), unsubscribe, quoteFor(u.day, 1));
     if (mail && await sendEmail({ to: u.email, ...mail, unsubscribe })) sent++;
   }
   if (sent) console.log(`[daily email] sent ${sent}`);

@@ -10,7 +10,7 @@ if (pushEnabled) webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY
  * can't read the notebook. Payloads are encrypted to the device by the Web Push protocol.
  */
 export type Payload =
-  | { type: 'nightly' }
+  | { type: 'nightly'; quote: string }
   | { type: 'inactive'; title: string; body: string };
 
 export interface Sub { endpoint: string; p256dh: string; auth: string }
@@ -23,14 +23,13 @@ export const transport = {
 };
 
 /** Sends to each device; forgets the ones the push service says are gone. Returns how many took it. */
-export async function sendTo(subs: Sub[], payload: Payload): Promise<number> {
+export async function sendTo<S extends Sub>(subs: S[], payload: Payload | ((sub: S) => Payload)): Promise<number> {
   if (!transport.enabled || !subs.length) return 0;
-  const body = JSON.stringify(payload);
   const dead: string[] = [];
   let sent = 0;
   await Promise.all(subs.map(async sub => {
     try {
-      await transport.send(sub, body);
+      await transport.send(sub, JSON.stringify(typeof payload === 'function' ? payload(sub) : payload));
       sent++;
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode;

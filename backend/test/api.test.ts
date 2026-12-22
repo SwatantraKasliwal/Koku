@@ -321,7 +321,9 @@ test('the reminder goes at 22:30 on each device\'s own clock, once a night, and 
   assert.deepEqual(ours(from), []);
   await runNightly(new Date('2026-12-22T17:01:00Z'));               // 22:31 in India, noon in New York
   assert.deepEqual(ours(from), [india.endpoint]);
-  assert.deepEqual(pushed.find(p => p.endpoint === india.endpoint)!.body, { type: 'nightly' });
+  const nightly = pushed.find(p => p.endpoint === india.endpoint)!.body;
+  assert.equal(nightly.type, 'nightly');
+  assert.equal(typeof nightly.quote, 'string');
   assert.deepEqual(await prisma.$queryRaw`SELECT 1 FROM notepad.push_subscriptions WHERE endpoint = ${dead.endpoint}`, []);
 
   from = pushed.length;
@@ -433,7 +435,7 @@ test('the 22:30 email: on the user\'s own clock, only for what is missing today,
   const { runDailyEmail } = require('../src/notify/jobs');
   const row = (userId: string, tbl: string, at: string) =>
     prisma.$executeRaw`INSERT INTO notepad.vault (user_id, tbl, id, updated_at, data, rev) VALUES (${userId}::uuid, ${tbl}, ${uuid()}::uuid, ${at}::timestamptz, 'eA==', nextval('notepad.rev_seq'))`;
-  const habitsOnly = await newUser(), allDone = await newUser(), both = await newUser(), optedOut = await newUser(), nothing = await newUser(), ny = await newUser();
+  const habitsOnly = await newUser(), allDone = await newUser(), both = await newUser(), optedOut = await newUser(), nothing = await newUser(false), ny = await newUser();
   for (const u of [habitsOnly, allDone, both, optedOut, nothing, ny]) {
     await prisma.$executeRaw`INSERT INTO notepad.activity (user_id) VALUES (${u.id}::uuid) ON CONFLICT DO NOTHING`;
   }
@@ -446,6 +448,7 @@ test('the 22:30 email: on the user\'s own clock, only for what is missing today,
   await row(allDone.id, 'habit_logs', '2026-12-22T12:00:00Z');
   await row(both.id, 'food_entries', '2026-12-21T15:00:00Z');           // yesterday
   await row(optedOut.id, 'notes', '2026-12-01T00:00:00Z');
+  // `nothing` never opened Koku (a sign-in shared with another app, no key, no data): never emailed.
 
   const mine = new Set([habitsOnly, allDone, both, optedOut, nothing, ny].map(u => u.email));
   const run = async (at: string) => {
@@ -457,9 +460,13 @@ test('the 22:30 email: on the user\'s own clock, only for what is missing today,
   assert.deepEqual(await run('2026-12-22T16:55:00Z'), []);             // 22:25 in India
   const night = await run('2026-12-22T17:01:00Z');                     // 22:31 in India, noon in New York
   const to = (u: { email: string }) => night.find(m => m.to === u.email) as any;
-  assert.deepEqual(night.map(m => m.to).sort(), [habitsOnly.email, both.email].sort());
+  // Everyone who uses Koku, missed day or not; never those who said no or never used it.
+  assert.deepEqual(night.map(m => m.to).sort(), [habitsOnly.email, both.email, allDone.email].sort());
+  assert.equal(to(allDone).subject, 'All done today, well done');
+  assert.match(to(allDone).text, /Meals logged and habits ticked today/);
+  for (const m of night) { assert.match(m.text, /^“.+”\n\nHi /); assert.match(m.html, /^<div[^>]*>\s*<p[^>]*>“/); assert.doesNotMatch(m.html, /background/); }
   assert.equal(to(habitsOnly).subject, 'Before you sleep: tick today’s habits');
-  assert.match(to(habitsOnly).text, /^Hi Asha,/);
+  assert.match(to(habitsOnly).text, /\n\nHi Asha,\n/);
   assert.match(to(habitsOnly).text, /Tick today’s habits: http.*\/\?rhythm=week/);
   assert.doesNotMatch(to(habitsOnly).text, /open=calorie/);
   assert.equal(to(both).subject, 'Before you sleep: log today’s meals and habits');
@@ -493,4 +500,13 @@ test('daily email: turned off in Settings, or from the email\'s link without sig
   const res = await send(path, '', {}, { Cookie: `notepad_token=${u.token}; notepad_csrf=abc` });
   assert.equal(res.status, 200);
   assert.equal((await ok(send('/email/prefs', u.token))).daily, false);
+});
+
+test('the thought of the day: a new one each night, a full lap before any repeats, never the same in email and notification', () => {
+  const { quoteFor, QUOTES } = require('../src/notify/quotes');
+  const days = Array.from({ length: QUOTES.length }, (_, i) => new Date(Date.UTC(2026, 11, 1) + i * 86_400_000).toISOString().slice(0, 10));
+  assert.equal(new Set(days.map((d: string) => quoteFor(d))).size, QUOTES.length);
+  assert.equal(new Set(days.map((d: string) => quoteFor(d, 1))).size, QUOTES.length);
+  for (const d of days) assert.notEqual(quoteFor(d), quoteFor(d, 1));
+  assert.equal(quoteFor('2026-12-22'), quoteFor('2026-12-22'));
 });

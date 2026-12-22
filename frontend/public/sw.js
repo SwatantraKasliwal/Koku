@@ -104,6 +104,8 @@ self.addEventListener('push', e => {
       const t = await readTonight();
       msg = t ? (t.date === localDate() ? t.today : t.empty)
               : { title: 'Before you sleep', body: 'Log today’s meals and tick your habits.' };
+      // The thought of the day, sent by the server: a fresh one every night.
+      if (data.quote) msg = { title: msg.title, body: `“${data.quote}”\n${msg.body}` };
     } else {
       msg = { title: data.title || 'Koku', body: data.body || '' };
       tag = 'koku-account';

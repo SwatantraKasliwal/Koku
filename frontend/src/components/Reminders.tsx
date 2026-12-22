@@ -42,7 +42,7 @@ function EmailReminder({ email }: { email: string }) {
         <p className="min-w-0">
           Email reminder at 10:30 pm
           <span className="block text-sm text-muted">
-            To {email}, only on days with no meals logged or no habit ticked, with a link straight to them.
+            To {email}, every night: what’s missing with a link straight to it, or a well done, and a thought for the day.
           </span>
         </p>
         <button className={prefs?.daily ? 'btn-soft shrink-0' : 'btn-main shrink-0'} disabled={busy || !prefs} onClick={toggle}
@@ -79,7 +79,7 @@ function PushReminder() {
         <p className="min-w-0">
           Notification at 10:30 pm
           <span className="block text-sm text-muted">
-            If today’s meals aren’t logged or a habit is still open. Written on this device, so your notes stay private.
+            Every night: what’s still open today, or a well done, with a fresh thought for the day. Written on this device, so your notes stay private.
           </span>
         </p>
         <button className={on ? 'btn-soft shrink-0' : 'btn-main shrink-0'} disabled={busy || on === null || !pushSupported()} onClick={toggle}
