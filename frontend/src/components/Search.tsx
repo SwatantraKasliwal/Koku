@@ -1,7 +1,7 @@
 'use client';
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Apple, ChevronRight, NotebookPen, Search as Glass, Wallet, X } from 'lucide-react';
+import { Apple, CalendarCheck, ChevronRight, NotebookPen, Search as Glass, Wallet, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { rupees } from '@/lib/money';
 import { openOn, useCalorieDays, useTransactions } from '@/lib/notes';
@@ -11,10 +11,10 @@ import { useRows } from '@/lib/store';
 import { owes } from './Loans';
 import { PageFrame } from './PageFrame';
 
-export const ICON = { notes: NotebookPen, food: Apple, money: Wallet } as const;
+export const ICON = { notes: NotebookPen, food: Apple, money: Wallet, habits: CalendarCheck } as const;
 const PAGE = 40;
 
-export interface Item { key: string; area: Area; title: string; detail: string; figure?: string; lines?: string[]; open: () => void }
+export interface Item { key: string; area: Area | 'habits'; title: string; detail: string; figure?: string; lines?: string[]; open: () => void }
 
 export function ItemRow({ item: it, index }: { item: Item; index: number }) {
   const Icon = ICON[it.area];

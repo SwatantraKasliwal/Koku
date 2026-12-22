@@ -113,6 +113,42 @@ export interface Transaction extends Row {
   fromNoteId?: string | null; // the written note it was recorded from
 }
 
+export type HabitCategory = 'fitness' | 'health' | 'learning' | 'productivity' | 'growth' | 'finance' | 'other';
+/** Another part of the app that can show a habit was done. See habits.ts. */
+export type HabitLink = 'food' | 'money' | 'weight' | 'supplements';
+export type HabitStatus = 'active' | 'paused' | 'archived';
+
+/** Something done again and again. Its goal and status are dated rows of their own, so the past keeps its own. */
+export interface Habit extends Row {
+  name: string;
+  description: string;
+  category: HabitCategory;
+  startDate: string;
+  link: HabitLink | null;
+}
+
+/** The weekly goal from weekStart (a Monday) on. weekdays: bit 0 = Monday … bit 6 = Sunday; 0 = any days. */
+export interface HabitGoal extends Row {
+  habitId: string;
+  weekStart: string;
+  target: number;
+  weekdays: number;
+}
+
+/** A habit's status from `date` on. */
+export interface HabitState extends Row {
+  habitId: string;
+  date: string;
+  status: HabitStatus;
+}
+
+/** done: counted. rest: left out on purpose, never counted as missed. */
+export interface HabitLog extends Row {
+  habitId: string;
+  date: string;
+  status: 'done' | 'rest';
+}
+
 export interface Tables {
   notes: Note;
   nutrition_profiles: NutritionProfile;
@@ -123,6 +159,10 @@ export interface Tables {
   transactions: Transaction;
   weight_logs: WeightLog;
   day_marks: DayMark;
+  habits: Habit;
+  habit_goals: HabitGoal;
+  habit_states: HabitState;
+  habit_logs: HabitLog;
 }
 export type TableName = keyof Tables;
 
@@ -130,6 +170,7 @@ export type TableName = keyof Tables;
 export const TABLE_NAMES: TableName[] = [
   'notes', 'nutrition_profiles', 'money_sources', 'supplements', 'supplement_logs',
   'food_entries', 'transactions', 'weight_logs', 'day_marks',
+  'habits', 'habit_goals', 'habit_states', 'habit_logs',
 ];
 
 export interface User { id: string; email: string; name: string | null }

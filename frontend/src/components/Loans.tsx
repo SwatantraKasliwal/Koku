@@ -166,7 +166,7 @@ export function LoanPanel({ txs }: { txs: Transaction[] }) {
   const [settling, setSettling] = useState<Balance | null>(null);
   if (!list.length) return null;
   return (
-    <section aria-label="Lent and borrowed" className="card px-3.5 py-3">
+    <section aria-label="Lent and borrowed" data-tour="money-loans" className="card px-3.5 py-3">
       <h2 className="flex items-center gap-2 font-medium"><HandCoins size={18} strokeWidth={1.75} className="text-muted" aria-hidden />Lent and borrowed</h2>
       <ul className="mt-1">
         {list.map(b => (

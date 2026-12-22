@@ -20,7 +20,7 @@ export const useToast = () => useSyncExternalStore(
 
 // ─── Popups that can wait ───────────────────────────────────────────────────
 
-const busy = () => !!document.querySelector('dialog[open], .menu, .splash')
+const busy = () => !!document.querySelector('dialog[open], .menu, .splash, .tour')
   || !!document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]), textarea, select');
 
 /** Runs something once nothing is open and no field is being typed in. Returns the cancel. */

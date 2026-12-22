@@ -127,6 +127,21 @@
   .day-over { background: color-mix(in srgb, var(--over) 48%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--over) 80%, transparent); }
   .day-within { background: color-mix(in srgb, var(--within) 20%, transparent); }
 
+  /* Days of the Weekly Rhythm: told apart by mark and outline as well as by colour. */
+  .hd { @apply relative inline-flex shrink-0 select-none items-center justify-center rounded-full text-[13px] tabular-nums disabled:cursor-default; -webkit-touch-callout: none; }
+  .hd-done { background: var(--good); color: var(--app); }
+  .hd-auto { background: var(--good-soft); color: var(--good); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--good) 55%, transparent); }
+  .hd-rest { background: var(--raised); color: var(--muted); }
+  .hd-missed { border: 1.5px dashed color-mix(in srgb, var(--muted) 75%, transparent); color: var(--muted); }
+  .hd-empty { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 35%, transparent); color: var(--muted); }
+  .hd-open { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--good) 70%, transparent); }
+  .hd-future { box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+  .hd-off, .hd-inactive, .hd-before { color: var(--muted); }
+  .hd:not(:disabled):hover { filter: brightness(.96); }
+  .dark .hd:not(:disabled):hover { filter: brightness(1.15); }
+  /* Today's column on the register. */
+  .hd-today { background: color-mix(in srgb, var(--good) 7%, transparent); }
+
   .btn { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-medium disabled:opacity-50; }
   .btn-main { @apply btn bg-ink text-app; }
   .btn-soft { @apply btn bg-raised text-ink; }
@@ -243,6 +258,23 @@ button { -webkit-tap-highlight-color: transparent; }
 @keyframes toast { from { transform: translateY(-1.25rem); opacity: 0; } }
 @keyframes stroke { from { stroke-dashoffset: 1; opacity: 0; } 12% { opacity: 1; } }
 @keyframes letter { from { opacity: 0; transform: translateY(14px); } }
+
+/* ── Guided tours: the part being explained stays lit, the rest of the page dims ── */
+.tour-dim { background: rgb(0 0 0 / .55); }
+.tour-spot {
+  position: absolute; border-radius: 1rem; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--good), 0 0 0 200vmax rgb(0 0 0 / .55);
+}
+.dark .tour-spot { box-shadow: 0 0 0 2px var(--good), 0 0 0 200vmax rgb(0 0 0 / .72); }
+.tour-card {
+  position: absolute; width: min(22rem, calc(100vw - 24px)); padding: .75rem 1rem .75rem;
+  border-radius: 1.25rem; background: var(--solid); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line), 0 18px 48px -14px rgb(0 0 0 / .55);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-spot { transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; }
+  .tour-card { transition: top .25s ease, left .25s ease; animation: menu .18s cubic-bezier(.2, .9, .2, 1); }
+}
 
 /* With the keyboard up there is no room for a pinned summary; a line being typed stays. */
 /* 'relative', not 'static': the fade behind it must stay tied to it, or it covers the whole page. */

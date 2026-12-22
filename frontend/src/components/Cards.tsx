@@ -83,7 +83,7 @@ export function CardPanels() {
   const cycles = cardCycles(sources, txs, today());
   if (!cards.length) return null;
   return (
-    <section aria-label="Credit cards" className="space-y-2">
+    <section aria-label="Credit cards" data-tour="money-cards" className="space-y-2">
       {cards.map(card => {
         const c = cycles.find(x => x.card.id === card.id);
         const limit = card.creditLimit;

@@ -199,6 +199,49 @@ export const TABLES = {
     row: z.object({ ...base, date: z.iso.date(), weightKg: z.number().min(20).max(500) }),
     columns: { ...baseColumns, date: ['log_date', 'date'], weightKg: ['weight_kg', 'numeric'] },
   },
+  habits: {
+    row: z.object({
+      ...base,
+      name:        text(80).refine(s => s.trim() !== '', 'must not be empty'),
+      description: text(300),
+      category:    z.enum(['fitness', 'health', 'learning', 'productivity', 'growth', 'finance', 'other']),
+      startDate:   z.iso.date(),
+      link:        z.enum(['food', 'money', 'weight', 'supplements']).nullable(),
+    }),
+    columns: {
+      ...baseColumns,
+      name:        ['name', 'text'],
+      description: ['description', 'text'],
+      category:    ['category', 'text'],
+      startDate:   ['start_date', 'date'],
+      link:        ['link', 'text'],
+    },
+  },
+  habit_goals: {
+    row: z.object({
+      ...base,
+      habitId:   id,
+      // A Monday: the goal holds from that week on.
+      weekStart: z.iso.date().refine(d => new Date(`${d}T12:00:00Z`).getUTCDay() === 1, 'must be a Monday'),
+      target:    z.number().int().min(1).max(7),
+      weekdays:  z.number().int().min(0).max(127),
+    }),
+    columns: {
+      ...baseColumns,
+      habitId:   ['habit_id', 'uuid'],
+      weekStart: ['week_start', 'date'],
+      target:    ['target', 'integer'],
+      weekdays:  ['weekdays', 'integer'],
+    },
+  },
+  habit_states: {
+    row: z.object({ ...base, habitId: id, date: z.iso.date(), status: z.enum(['active', 'paused', 'archived']) }),
+    columns: { ...baseColumns, habitId: ['habit_id', 'uuid'], date: ['state_date', 'date'], status: ['status', 'text'] },
+  },
+  habit_logs: {
+    row: z.object({ ...base, habitId: id, date: z.iso.date(), status: z.enum(['done', 'rest']) }),
+    columns: { ...baseColumns, habitId: ['habit_id', 'uuid'], date: ['log_date', 'date'], status: ['status', 'text'] },
+  },
 } satisfies Record<string, Table>;
 
 export type TableName = keyof typeof TABLES;

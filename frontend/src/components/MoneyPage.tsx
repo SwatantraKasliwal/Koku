@@ -13,6 +13,7 @@ import { CardPanels } from './Cards';
 import { ConsistencyCard } from './Consistency';
 import { LoanPanel } from './Loans';
 import { PageFrame, TrackerTitle } from './PageFrame';
+import { Tour } from './Tour';
 import { TransactionComposer, TransactionEditor } from './TransactionForm';
 import { Count } from './ui';
 
@@ -48,12 +49,12 @@ export default function MoneyPage({ date }: { date: string }) {
           <MonthNav month={month} min={monthStart(oldest)}
             onChange={m => go({ open: 'money', date: m === monthStart(today()) ? undefined : monthEnd(m) }, { replace: true })} />
         )}
-        <section aria-label="Month summary" className="card px-3.5 py-3"><Totals {...summary} /></section>
+        <section aria-label="Month summary" data-tour="money-summary" className="card px-3.5 py-3"><Totals {...summary} /></section>
         <ConsistencyCard tracker="money" date={date} />
         {month === monthStart(today()) && <><CardPanels /><LoanPanel txs={all} /></>}
       </div>
 
-      <div className="paper flex-1 border-t border-rule">
+      <div className="paper flex-1 border-t border-rule" data-tour="money-list">
         {page.length === 0 && (
           <div className="ruled"><span className="gutter" /><p className="px-3 text-muted">No transactions this month. Add the first one below.</p></div>
         )}
@@ -67,6 +68,7 @@ export default function MoneyPage({ date }: { date: string }) {
 
       <TransactionComposer key={date} date={date} sources={sources} cards={cards} min={month > oldest ? month : oldest} max={last < today() ? last : today()} />
       {edited && <TransactionEditor key={edited.id} tx={edited} sources={sources} onClose={() => setEditing(null)} />}
+      <Tour id="money" />
     </PageFrame>
   );
 }

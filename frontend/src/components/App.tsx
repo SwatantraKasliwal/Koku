@@ -20,6 +20,7 @@ import MoneyAnalysis from './MoneyAnalysis';
 import MoneySetup from './MoneySetup';
 import NutritionSetup from './NutritionSetup';
 import { PageFrame } from './PageFrame';
+import Rhythm from './Rhythm';
 import { BillReminder } from './Cards';
 import Splash from './Splash';
 import { UpdatePopup } from './Updates';
@@ -79,7 +80,7 @@ function Notebook({ user }: { user: User }) {
   const status = useStatus();
   usePendingLookups();
 
-  const view = route.settings ? 'settings' : route.search ? 'search' : route.note ?? (route.open ? `${route.open}${route.analysis ? ' analysis' : ''}` : 'home');
+  const view = route.settings ? 'settings' : route.search ? 'search' : route.rhythm ? `rhythm ${route.rhythm}` : route.note ?? (route.open ? `${route.open}${route.analysis ? ' analysis' : ''}` : 'home');
   useEffect(() => { window.scrollTo(0, 0); }, [view]);
 
   // Until the first pull lands, "no profile" might just mean "not downloaded yet".
@@ -97,6 +98,7 @@ function Notebook({ user }: { user: User }) {
 
   if (route.settings) return <Settings user={user} />;
   if (route.search) return <SearchPage />;
+  if (route.rhythm) return <Rhythm view={route.rhythm} date={route.date} />;
   // Links to a tracker's own note lead to its section.
   const note = route.note ? notes.find(n => n.id === route.note) : undefined;
   const tracker = note ? note.type : route.open;

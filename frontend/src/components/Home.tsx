@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Apple, ChevronRight, Files, Flame, NotebookPen, Settings as Gear, Wallet } from 'lucide-react';
-import { monthOnly, monthStart, relativeDate, toISO, today } from '@/lib/dates';
+import { Apple, CalendarCheck, ChevronRight, Files, Flame, NotebookPen, Settings as Gear, Wallet } from 'lucide-react';
+import { dayMonth, monthOnly, monthStart, relativeDate, toISO, today } from '@/lib/dates';
+import { shownIn, totals, weekOf, weekResult } from '@/lib/habits';
 import { rupees, summarize } from '@/lib/money';
 import { TITLE, titleOf, useCalorieDays, useTransactions } from '@/lib/notes';
 import { go, useRoute } from '@/lib/route';
@@ -10,19 +11,39 @@ import { useRows } from '@/lib/store';
 import { useInstall } from '@/lib/ui';
 import type { Note } from '@/lib/types';
 import { useConsistency } from './Consistency';
+import { useHabitData } from './rhythmData';
 import { Credit, SyncBadge } from './PageFrame';
 import { ItemRow, Results, SearchBox, type Item } from './Search';
+import { Tour } from './Tour';
 import { WhatsNew } from './Updates';
 
-/** The two trackers, one row each, showing where they stand now. */
+/** This week's habits: share of the goals done, and goals reached. null before the first habit. */
+function useRhythmWeek() {
+  const data = useHabitData();
+  const now = today();
+  return useMemo(() => {
+    if (!data.length) return null;
+    const t = totals(data.map(d => weekResult(d, weekOf(now), now)).filter(shownIn));
+    return { ...t, percent: t.rate === null ? '–' : `${Math.round(t.rate * 100)}%` };
+  }, [data, now]);
+}
+
+/** The trackers, one row each, showing where they stand now. */
 function useTrackers(): Item[] {
   const days = useCalorieDays();
   const txs = useTransactions();
   const sources = useRows('money_sources');
   const profile = useRows('nutrition_profiles')[0];
+  const rhythm = useRhythmWeek();
   const now = today();
   return useMemo(() => {
     const out: Item[] = [];
+    if (rhythm) {
+      out.push({
+        key: 'rhythm', area: 'habits', title: 'Weekly Rhythm', detail: `Habits · Week of ${dayMonth(weekOf(now))}`,
+        figure: `${rhythm.met} of ${rhythm.entries} goals reached`, open: () => go({ rhythm: 'week' }),
+      });
+    }
     if (profile) {
       const day = days.get(now);
       const target = day?.targets?.cal ?? profile.calTarget;
@@ -38,7 +59,7 @@ function useTrackers(): Item[] {
       });
     }
     return out;
-  }, [days, txs, sources, profile, now]);
+  }, [days, txs, sources, profile, now, rhythm]);
 }
 
 /** Written notes, the latest touched first. */
@@ -69,6 +90,7 @@ export default function Home() {
   const asking = query.trim() !== '';
   const items = tab === 'normal' ? noteItems(notes) : [...trackers, ...noteItems(notes)];
   const normalCount = notes.filter(n => n.type === 'normal').length;
+  const rhythm = useRhythmWeek();
   const figure = (area: Item['area']) => trackers.find(t => t.area === area)?.figure?.replace(/ of .*/, ' kcal');
   const cards = [
     { label: 'All Notes', icon: Files, figure: String(normalCount + trackers.length), current: tab === 'all', open: () => go({ tab: 'all' }, { replace: true }) },
@@ -89,12 +111,12 @@ export default function Home() {
             {install && (
               <button onClick={install} className="min-h-[32px] rounded-full bg-good-soft px-3 text-sm font-medium text-good">Install</button>
             )}
-            <SyncBadge />
-            <button className="icon-btn -mr-3" aria-label="Settings" onClick={() => go({ settings: true })}><Gear size={20} /></button>
+            <span data-tour="home-sync"><SyncBadge /></span>
+            <button className="icon-btn -mr-3" aria-label="Settings" data-tour="home-settings" onClick={() => go({ settings: true })}><Gear size={20} /></button>
           </div>
         </header>
 
-        <nav aria-label="Note types" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <nav aria-label="Note types" data-tour="home-sections" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {cards.map(({ label, icon: Icon, figure: count, wide, run, current, open }) => (
             <button
               key={label} aria-current={current ? 'page' : undefined} onClick={open}
@@ -112,8 +134,16 @@ export default function Home() {
             </button>
           ))}
         </nav>
+        <button onClick={() => go({ rhythm: 'week' })} data-tour="home-rhythm" className="card mt-2 flex min-h-[3.25rem] w-full items-center gap-2 px-2.5 text-left sm:gap-3 sm:px-3">
+            <CalendarCheck size={19} strokeWidth={1.75} className="shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 text-sm font-medium sm:text-lg">Weekly Rhythm</span>
+            <span className="text-sm tabular-nums text-muted sm:text-[15px]">
+              {rhythm ? <>{rhythm.percent} this week<span className="hidden sm:inline"> · {rhythm.met} of {rhythm.entries} goals reached</span></> : 'Track your habits'}
+            </span>
+            <ChevronRight size={17} className="shrink-0 text-muted" aria-hidden />
+        </button>
 
-        <div className="mt-4"><SearchBox value={query} onChange={setQuery} /></div>
+        <div className="mt-4" data-tour="home-search"><SearchBox value={query} onChange={setQuery} /></div>
 
         <h2 className="mb-1 mt-6 border-t border-line pt-5 text-lg font-medium">{asking ? 'Search results' : tab === 'normal' ? 'Normal Notes' : 'Your Notes'}</h2>
         {asking ? <div className="pt-2"><Results query={query} /></div> : <ul>{items.map((it, i) => <ItemRow key={it.key} item={it} index={i} />)}</ul>}
@@ -123,13 +153,14 @@ export default function Home() {
 
       <section aria-labelledby="create" className="pinned glass-up sticky bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
         <div className="wrap">
-          <div className="card px-3 pb-1.5 pt-3">
+          <div className="card px-3 pb-1.5 pt-3" data-tour="home-create">
             <h2 id="create" className="font-medium">Create a new note</h2>
-            <div className="mt-1 grid grid-cols-3">
+            <div className="mt-1 grid grid-cols-4">
               {([
                 ['Normal', NotebookPen, () => go({ note: crypto.randomUUID(), open: 'normal' })],
                 ['Calories', Apple, () => go({ open: 'calorie' })],
                 ['Money', Wallet, () => go({ open: 'money' })],
+                ['Habit', CalendarCheck, () => go({ rhythm: 'week' })],
               ] as const).map(([label, Icon, onClick]) => (
                 <button key={label} onClick={onClick} className="flex min-h-[3.75rem] flex-col items-center justify-center gap-1 rounded-lg text-sm font-medium hover:bg-raised">
                   <Icon size={21} strokeWidth={1.75} aria-hidden />
@@ -141,6 +172,7 @@ export default function Home() {
         </div>
       </section>
       <WhatsNew />
+      <Tour id="home" />
     </div>
   );
 }

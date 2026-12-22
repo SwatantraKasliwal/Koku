@@ -152,7 +152,7 @@ export function TransactionComposer({ date, sources, cards, min, max }: { date: 
   const owed = d.isBill ? cards.find(c => c.id === d.cardId)?.owed ?? 0 : 0;
 
   return (
-    <div className="pinned glass-up sticky bottom-0 z-10 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+    <div className="pinned glass-up sticky bottom-0 z-10 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2" data-tour="money-add">
       <form
         className="wrap"
         aria-label="Add transaction"

@@ -42,19 +42,20 @@ export function deleteNote(note: Note) {
   goBack();
 }
 
-export function PageFrame({ note, searching, children }: { note?: Note; searching?: boolean; children: React.ReactNode }) {
+/** `wide`: room for a table on a large screen, such as the Weekly Rhythm register. */
+export function PageFrame({ note, searching, wide, children }: { note?: Note; searching?: boolean; wide?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="glass sticky top-0 z-20 pt-[env(safe-area-inset-top)]">
-        <div className="wrap flex h-14 items-center">
+        <div className={`wrap flex h-14 items-center ${wide ? 'lg:max-w-5xl' : ''}`}>
           <button className="icon-btn -ml-3" aria-label="Back" onClick={goBack}><ArrowLeft size={21} /></button>
           <div className="flex-1" />
           <SyncBadge />
           {!searching && <button className={`icon-btn ${note ? '' : '-mr-3'}`} aria-label="Search" onClick={() => go({ search: true })}><Search size={19} /></button>}
-          {note && <button className="icon-btn -mr-3" aria-label="Delete note" onClick={() => deleteNote(note)}><Trash2 size={19} /></button>}
+          {note && <button className="icon-btn -mr-3" aria-label="Delete note" data-tour="page-delete" onClick={() => deleteNote(note)}><Trash2 size={19} /></button>}
         </div>
       </header>
-      <main className="page mx-auto flex w-full max-w-3xl flex-1 flex-col">{children}</main>
+      <main className={`page mx-auto flex w-full flex-1 flex-col ${wide ? 'max-w-3xl lg:max-w-5xl' : 'max-w-3xl'}`}>{children}</main>
     </div>
   );
 }
@@ -66,7 +67,7 @@ export function TrackerTitle({ title, when, onAnalyse }: { title: string; when: 
       <h1 className="text-2xl font-medium leading-snug">{title}</h1>
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <p className="text-[15px] text-muted">{when}</p>
-        <button className="-mx-1 flex min-h-[44px] items-center gap-1 px-1 text-[15px] font-medium text-good" onClick={onAnalyse}>
+        <button className="-mx-1 flex min-h-[44px] items-center gap-1 px-1 text-[15px] font-medium text-good" data-tour="tracker-analysis" onClick={onAnalyse}>
           Show detailed analysis<ChevronRight size={17} aria-hidden />
         </button>
       </div>
