@@ -12,7 +12,7 @@ import { useInstall } from '@/lib/ui';
 import type { Note } from '@/lib/types';
 import { useConsistency } from './Consistency';
 import { useHabitData } from './rhythmData';
-import { Credit, SyncBadge } from './PageFrame';
+import { SyncBadge } from './PageFrame';
 import { ItemRow, Results, SearchBox, type Item } from './Search';
 import { Tour } from './Tour';
 import { WhatsNew } from './Updates';
@@ -149,7 +149,6 @@ export default function Home() {
         {asking ? <div className="pt-2"><Results query={query} /></div> : <ul>{items.map((it, i) => <ItemRow key={it.key} item={it} index={i} />)}</ul>}
         {!asking && items.length === 0 && <p className="py-8 text-muted">{tab === 'normal' ? 'No normal notes yet.' : 'Nothing here yet. Create your first note below.'}</p>}
       </main>
-      <Credit className="wrap pb-2 text-center" />
 
       <section aria-labelledby="create" className="pinned glass-up sticky bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
         <div className="wrap">

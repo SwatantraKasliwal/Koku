@@ -6,6 +6,15 @@ export const APP_NAME = 'Koku';
  */
 export const RELEASES: { version: string; notes: string[] }[] = [
   {
+    version: '2.1.0',
+    notes: [
+      'Papers: choose the page Koku is written on. Minimal White, Old Paper, Notebook, Dot Grid, Vintage Diary, Sage Green, Soft Lavender, Midnight, or the Koku default.',
+      'Fonts: twelve writing styles, from Modern Sans and Serif to Typewriter, Handwritten, Calligraphy and Developer. Every page and number is set in the one you pick.',
+      'Shuffle: turn it on and Koku wears a different paper and font each day, never the same as the day before.',
+      'All of it is in Settings, under Appearance, and is kept on each device.',
+    ],
+  },
+  {
     version: '2.0.0',
     notes: [
       'End-to-end encryption: everything you write is locked on your device before it is sent. The server keeps it but cannot read it, and neither can the people who run it.',

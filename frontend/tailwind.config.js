@@ -5,7 +5,7 @@ module.exports = {
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
     extend: {
-      fontFamily: { sans: ['var(--font-poppins)', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['var(--font-ui)', 'system-ui', 'sans-serif'] },   // the chosen font: globals.css
       // Values switch by theme in globals.css.
       colors: {
         app:     'var(--app)',

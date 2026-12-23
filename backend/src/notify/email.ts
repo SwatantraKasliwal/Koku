@@ -1,9 +1,9 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import { emailEnabled, env } from '../config/env';
 
 export interface Email { to: string; subject: string; text: string; html?: string; unsubscribe?: string }
 
-let smtp: nodemailer.Transporter | null = null;
+let smtp: Transporter | null = null;
 function smtpTransport() {
   const port = env.SMTP_PORT ?? 465;
   smtp ??= nodemailer.createTransport({
