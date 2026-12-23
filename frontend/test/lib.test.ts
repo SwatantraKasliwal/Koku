@@ -632,3 +632,80 @@ test('nightly reminder: says what is missing, or that all is done', () => {
   assert.deepEqual([idle.today.title, idle.empty.title], ['Koku', 'Koku']);
   assert.equal(both.date, day);
 });
+
+test('shuffle gives a new paper and font each day, never the one of the day before', async () => {
+  const store = new Map<string, string>();
+  const root = { classList: { toggle() {} }, style: {} as Record<string, string>, dataset: {} as Record<string, string> };
+  Object.assign(globalThis, {
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
+    document: { documentElement: root, querySelector: () => null },
+    matchMedia: () => ({ matches: false }),
+  });
+  const RealDate = Date;
+  let now = new RealDate(2026, 0, 1, 9).getTime();
+  globalThis.Date = class extends RealDate { constructor() { super(now); } } as DateConstructor;
+  try {
+    const { paint, PAPERS, FONTS, KEYS } = await import('../src/lib/appearance.ts');
+    const args = [PAPERS.map(p => ({ id: p.id, app: p.app, dark: p.dark })), FONTS.map(f => f.id), KEYS] as const;
+    store.set(KEYS.paper, 'old');
+    assert.equal(paint(...args).paper, 'old');
+    store.set(KEYS.shuffle, '1');
+    let before = { paper: 'old', font: 'default' };
+    const seen = new Set<string>();
+    for (let day = 0; day < 120; day++) {
+      const a = paint(...args);
+      assert.notEqual(a.paper, before.paper);
+      assert.notEqual(a.font, before.font);
+      now += 3 * 3600_000;                       // later the same day: the same look
+      assert.deepEqual(paint(...args), a);
+      assert.equal(root.dataset.paper, a.paper);
+      assert.equal(a.dark, a.paper === 'midnight');
+      seen.add(a.paper);
+      before = a;
+      now += 21 * 3600_000;
+    }
+    assert.equal(seen.size, PAPERS.length);    // every paper comes round
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
+test('look: tampered or old saved values fall back safely, and the old light/dark choice still counts', async () => {
+  const store = new Map<string, string>();
+  const root = { classList: { on: false, toggle(_: string, v: boolean) { this.on = v; } }, style: {} as Record<string, string>, dataset: {} as Record<string, string> };
+  let meta = '';
+  Object.assign(globalThis, {
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
+    document: { documentElement: root, querySelector: () => ({ setAttribute: (_: string, v: string) => { meta = v; } }) },
+    matchMedia: () => ({ matches: true }),   // device in dark mode
+  });
+  const { paint, PAPERS, FONTS, KEYS, PREPAINT } = await import('../src/lib/appearance.ts');
+  const args = [PAPERS.map(p => ({ id: p.id, app: p.app, dark: p.dark })), FONTS.map(f => f.id), KEYS] as const;
+
+  // Nothing saved: default paper follows the device.
+  assert.deepEqual(paint(...args), { paper: 'default', font: 'default', dark: true });
+  assert.equal(meta, '#000000');
+  // The setting from before papers existed is honoured.
+  store.set('notepad_theme', 'light');
+  assert.equal(paint(...args).dark, false);
+  // Anything that is not on the lists is ignored, never written into the page.
+  store.set(KEYS.paper, '"><script>alert(1)</script>');
+  store.set(KEYS.font, 'url(javascript:1)');
+  assert.deepEqual(paint(...args), { paper: 'default', font: 'default', dark: false });
+  assert.equal(root.dataset.paper, 'default');
+  // A broken shuffle record starts a fresh day instead of throwing.
+  store.set(KEYS.shuffle, '1');
+  for (const bad of ['{', 'null', '[]', '{"day":"x","paper":"nope","font":"default"}']) {
+    store.set(KEYS.today, bad);
+    const a = paint(...args);
+    assert.ok(PAPERS.some(p => p.id === a.paper) && FONTS.some(f => f.id === a.font), bad);
+  }
+  // Midnight is dark whatever the light/dark choice; light papers are light even on a dark device.
+  store.delete(KEYS.shuffle); store.delete('notepad_theme');
+  store.set(KEYS.paper, 'midnight'); assert.equal(paint(...args).dark, true);
+  store.set(KEYS.paper, 'sage'); assert.equal(paint(...args).dark, false);
+  assert.equal(meta, '#E4EADA');
+  // The pre-paint script is plain, self-contained JS.
+  assert.doesNotThrow(() => new Function(PREPAINT));
+  assert.ok(!/\bimport\b|require\(/.test(PREPAINT));
+});

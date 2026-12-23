@@ -6,7 +6,7 @@ import { usePendingLookups } from '@/lib/foodSearch';
 import { openDay, today } from '@/lib/dates';
 import { useRoute } from '@/lib/route';
 import { syncNow, useRows, useStatus } from '@/lib/store';
-import { applyTheme } from '@/lib/ui';
+import { applyAppearance } from '@/lib/appearance';
 import type { User } from '@/lib/types';
 import Login from './Login';
 import Home from './Home';
@@ -52,7 +52,11 @@ export default function App({ googleClientId }: { googleClientId: string }) {
   useEffect(() => {
     void startAuth();
     const system = matchMedia('(prefers-color-scheme: dark)');
-    system.addEventListener('change', applyTheme);
+    system.addEventListener('change', applyAppearance);
+    // A shuffled look changes with the day, also in an app left open overnight.
+    applyAppearance();
+    const daily = setInterval(applyAppearance, 60_000);
+    document.addEventListener('visibilitychange', applyAppearance);
     // The on-screen keyboard shrinks the page: keep the field being typed in on screen.
     const onResize = () => {
       const el = document.activeElement;
@@ -60,7 +64,9 @@ export default function App({ googleClientId }: { googleClientId: string }) {
     };
     window.addEventListener('resize', onResize);
     return () => {
-      system.removeEventListener('change', applyTheme);
+      system.removeEventListener('change', applyAppearance);
+      clearInterval(daily);
+      document.removeEventListener('visibilitychange', applyAppearance);
       window.removeEventListener('resize', onResize);
     };
   }, []);

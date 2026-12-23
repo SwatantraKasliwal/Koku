@@ -31,25 +31,6 @@ export const useWhenIdle = () => useCallback((run: () => void) => {
   return () => clearInterval(timer);
 }, []);
 
-// ─── Theme ──────────────────────────────────────────────────────────────────
-
-export type Theme = 'system' | 'light' | 'dark';
-const THEME_KEY = 'notepad_theme';
-export const getTheme = (): Theme => (localStorage.getItem(THEME_KEY) as Theme | null) ?? 'system';
-
-/** Same rule as the pre-paint script in layout.tsx. */
-export function setTheme(t: Theme) {
-  if (t === 'system') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, t);
-  applyTheme();
-}
-export function applyTheme() {
-  const t = getTheme();
-  const dark = t === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : t === 'dark';
-  document.documentElement.classList.toggle('dark', dark);
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#F7F7F5');
-}
-
 // ─── Installing ─────────────────────────────────────────────────────────────
 
 interface InstallEvent extends Event { prompt(): Promise<unknown> }

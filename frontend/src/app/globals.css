@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 /* Ruled paper by day, the same page on black by night. */
-:root {
+:root { --font-ui: var(--font-poppins); }
+:root, [data-paper="default"] {
   --app:       #F7F7F5;
   --surface:   rgb(255 255 255 / .58);   /* glass: the page's light comes through */
   --raised:    rgb(23 24 27 / .055);   /* fields and tracks, on a surface */
@@ -25,8 +26,12 @@
   --bad:       #B42318;
   --within:    #159A50;   /* chart fills: told apart by colour-blind readers too */
   --over:      #B42318;
-  --gutter:    2.25rem;   /* width of the margin column */
+  --paper-art:
+    radial-gradient(34rem 26rem at 8% -4%, var(--glow-a), transparent 70%),
+    radial-gradient(32rem 30rem at 104% 34%, var(--glow-b), transparent 70%),
+    radial-gradient(36rem 26rem at 30% 106%, var(--glow-c), transparent 70%);
 }
+:root { --gutter: 2.25rem; }   /* width of the margin column */
 .dark {
   --app:       #000000;
   --surface:   rgb(255 255 255 / .055);
@@ -51,6 +56,118 @@
   --over:      #D03B3B;
 }
 
+/* ── Papers: each sets every colour, so all sections follow. Chosen in Settings (src/lib/appearance.ts). ──
+   On <html> they colour the app; on a preview tile in Settings, just that tile. --paper-art is drawn behind the page. */
+[data-paper="minimal"] {
+  --app: #FCFCFB; --surface: rgb(255 255 255 / .82); --raised: rgb(23 24 27 / .05); --sheet: rgb(255 255 255 / .96); --solid: #FFFFFF;
+  --edge: rgb(255 255 255 / .95); --edge-low: rgb(23 24 27 / .08); --thumb: #FFFFFF; --line: rgb(23 24 27 / .09);
+  --rule: #ECEBE8; --margin: #ECE4E2; --ink: #1F2023; --muted: #5F636B;
+  --good: #0A7A37; --good-soft: #E2F3E8; --bad: #B42318; --within: #159A50; --over: #B42318;
+  --paper-art: linear-gradient(transparent, transparent);
+}
+[data-paper="old"] {
+  --app: #E6D3AE; --surface: rgb(250 240 218 / .55); --raised: rgb(80 50 20 / .08); --sheet: rgb(244 232 205 / .96); --solid: #F4E8CD;
+  --edge: rgb(255 248 230 / .8); --edge-low: rgb(80 50 20 / .12); --thumb: #F8EEDA; --line: rgb(80 50 20 / .16);
+  --rule: #CBB286; --margin: #C48A74; --ink: #3A2A18; --muted: #66502F;
+  --good: #42601A; --good-soft: #D9DAAE; --bad: #9C2A1C; --within: #5E7F25; --over: #A8321F;
+  --paper-art: radial-gradient(ellipse at 50% 40%, transparent 45%, rgb(110 70 25 / .30) 100%),
+    radial-gradient(7rem 5rem at 85% 20%, rgb(150 100 40 / .12), transparent 70%),
+    radial-gradient(9rem 6rem at 12% 75%, rgb(150 100 40 / .10), transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.27 0 0 0 0 0.1 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+[data-paper="notebook"] {
+  --app: #FFFFFF; --surface: rgb(255 255 255 / .72); --raised: rgb(23 24 27 / .05); --sheet: rgb(255 255 255 / .96); --solid: #FFFFFF;
+  --edge: rgb(255 255 255 / .95); --edge-low: rgb(23 24 27 / .09); --thumb: #FFFFFF; --line: rgb(23 24 27 / .10);
+  --rule: #BDD2EC; --margin: #E8858C; --ink: #17181B; --muted: #5D626C;
+  --good: #0A7A37; --good-soft: #DDF3E5; --bad: #B42318; --within: #159A50; --over: #B42318;
+  /* The pages are ruled already, in stronger blue and red: lines behind them would double up. */
+  --paper-art: linear-gradient(transparent, transparent);
+}
+[data-paper="dots"] {
+  --app: #FBFAF7; --surface: rgb(255 255 255 / .70); --raised: rgb(23 24 27 / .05); --sheet: rgb(253 252 250 / .96); --solid: #FFFFFF;
+  --edge: rgb(255 255 255 / .95); --edge-low: rgb(23 24 27 / .08); --thumb: #FFFFFF; --line: rgb(23 24 27 / .10);
+  --rule: #D9D6CE; --margin: #E7C3C0; --ink: #1E1F22; --muted: #5E6168;
+  --good: #0A7A37; --good-soft: #E0F2E6; --bad: #B42318; --within: #159A50; --over: #B42318;
+  --paper-art: radial-gradient(circle at 2px 2px, rgb(40 40 45 / .20) 1px, transparent 1.6px) 0 0 / max(12px, min(22px, 7cqi)) max(12px, min(22px, 7cqi));
+}
+[data-paper="vintage"] {
+  --app: #EEDDBD; --surface: rgb(252 244 226 / .58); --raised: rgb(90 60 25 / .08); --sheet: rgb(247 237 216 / .96); --solid: #F7EDD8;
+  --edge: rgb(255 250 235 / .85); --edge-low: rgb(90 60 25 / .12); --thumb: #FAF2E2; --line: rgb(90 60 25 / .15);
+  --rule: #D3BC92; --margin: #C99582; --ink: #3B2B1C; --muted: #6A5435;
+  --good: #52691F; --good-soft: #DEDFB6; --bad: #9C2A1C; --within: #5E7F25; --over: #A8321F;
+  --paper-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 170'%3E%3Cg transform='rotate(180 80 85)'%3E%3Cg fill='none' stroke='%239B7650' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M150 165 C120 130 100 110 90 80 S70 30 60 20'/%3E%3Cpath d='M118 128 C100 125 92 132 86 140'/%3E%3Cpath d='M98 98 C112 90 118 80 120 70'/%3E%3C/g%3E%3Cg fill='%239B7650' opacity='.75'%3E%3Cellipse cx='70' cy='40' rx='9' ry='4' transform='rotate(-40 70 40)'/%3E%3Cellipse cx='52' cy='58' rx='9' ry='4' transform='rotate(30 52 58)'/%3E%3Cellipse cx='84' cy='70' rx='9' ry='4' transform='rotate(-50 84 70)'/%3E%3Cellipse cx='60' cy='86' rx='9' ry='4' transform='rotate(35 60 86)'/%3E%3Cellipse cx='96' cy='98' rx='9' ry='4' transform='rotate(-45 96 98)'/%3E%3Cellipse cx='72' cy='112' rx='9' ry='4' transform='rotate(30 72 112)'/%3E%3Cellipse cx='106' cy='124' rx='9' ry='4' transform='rotate(-40 106 124)'/%3E%3Cellipse cx='86' cy='140' rx='9' ry='4' transform='rotate(35 86 140)'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") left -2% top -2% / min(10rem, max(2.5rem, 20cqi)) auto no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 170'%3E%3Cg fill='none' stroke='%239B7650' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M150 165 C120 130 100 110 90 80 S70 30 60 20'/%3E%3Cpath d='M118 128 C100 125 92 132 86 140'/%3E%3Cpath d='M98 98 C112 90 118 80 120 70'/%3E%3C/g%3E%3Cg fill='%239B7650' opacity='.75'%3E%3Cellipse cx='70' cy='40' rx='9' ry='4' transform='rotate(-40 70 40)'/%3E%3Cellipse cx='52' cy='58' rx='9' ry='4' transform='rotate(30 52 58)'/%3E%3Cellipse cx='84' cy='70' rx='9' ry='4' transform='rotate(-50 84 70)'/%3E%3Cellipse cx='60' cy='86' rx='9' ry='4' transform='rotate(35 60 86)'/%3E%3Cellipse cx='96' cy='98' rx='9' ry='4' transform='rotate(-45 96 98)'/%3E%3Cellipse cx='72' cy='112' rx='9' ry='4' transform='rotate(30 72 112)'/%3E%3Cellipse cx='106' cy='124' rx='9' ry='4' transform='rotate(-40 106 124)'/%3E%3Cellipse cx='86' cy='140' rx='9' ry='4' transform='rotate(35 86 140)'/%3E%3C/g%3E%3C/svg%3E") right -1% bottom -1% / min(15rem, max(3.25rem, 30cqi)) auto no-repeat,
+    radial-gradient(ellipse at 50% 45%, transparent 50%, rgb(120 80 30 / .24) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.3 0 0 0 0 0.12 0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+[data-paper="sage"] {
+  --app: #E4EADA; --surface: rgb(248 251 243 / .60); --raised: rgb(40 60 30 / .07); --sheet: rgb(243 246 238 / .96); --solid: #F3F6EE;
+  --edge: rgb(255 255 255 / .85); --edge-low: rgb(40 60 30 / .10); --thumb: #F7FAF3; --line: rgb(40 60 30 / .13);
+  --rule: #C6D2B6; --margin: #D5A597; --ink: #25301F; --muted: #535F4D;
+  --good: #3A6B2A; --good-soft: #D2E3C3; --bad: #A12B1F; --within: #3F8A34; --over: #B0321F;
+  --paper-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 170'%3E%3Cg fill='none' stroke='%237E9C69' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M150 165 C120 130 100 110 90 80 S70 30 60 20'/%3E%3Cpath d='M118 128 C100 125 92 132 86 140'/%3E%3Cpath d='M98 98 C112 90 118 80 120 70'/%3E%3C/g%3E%3Cg fill='%237E9C69' opacity='.75'%3E%3Cellipse cx='70' cy='40' rx='9' ry='4' transform='rotate(-40 70 40)'/%3E%3Cellipse cx='52' cy='58' rx='9' ry='4' transform='rotate(30 52 58)'/%3E%3Cellipse cx='84' cy='70' rx='9' ry='4' transform='rotate(-50 84 70)'/%3E%3Cellipse cx='60' cy='86' rx='9' ry='4' transform='rotate(35 60 86)'/%3E%3Cellipse cx='96' cy='98' rx='9' ry='4' transform='rotate(-45 96 98)'/%3E%3Cellipse cx='72' cy='112' rx='9' ry='4' transform='rotate(30 72 112)'/%3E%3Cellipse cx='106' cy='124' rx='9' ry='4' transform='rotate(-40 106 124)'/%3E%3Cellipse cx='86' cy='140' rx='9' ry='4' transform='rotate(35 86 140)'/%3E%3C/g%3E%3C/svg%3E") right -1% bottom -1% / min(15rem, max(3.25rem, 30cqi)) auto no-repeat,
+    radial-gradient(30rem 22rem at 10% -5%, rgb(255 255 255 / .45), transparent 70%);
+}
+[data-paper="lavender"] {
+  --app: #EFE3EE; --surface: rgb(252 247 251 / .60); --raised: rgb(70 40 80 / .07); --sheet: rgb(248 241 247 / .96); --solid: #F8F1F7;
+  --edge: rgb(255 255 255 / .85); --edge-low: rgb(70 40 80 / .10); --thumb: #FBF6FA; --line: rgb(70 40 80 / .13);
+  --rule: #DAC7D9; --margin: #D69CB5; --ink: #2E2433; --muted: #62546A;
+  --good: #2A6C48; --good-soft: #DDEEE0; --bad: #A6263A; --within: #2F8C5A; --over: #B4304A;
+  --paper-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 170'%3E%3Cg fill='none' stroke='%239A84A6' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M150 165 C120 130 100 110 90 80 S70 30 60 20'/%3E%3Cpath d='M118 128 C100 125 92 132 86 140'/%3E%3Cpath d='M98 98 C112 90 118 80 120 70'/%3E%3C/g%3E%3Cg fill='%239A84A6' opacity='.75'%3E%3Cellipse cx='70' cy='40' rx='9' ry='4' transform='rotate(-40 70 40)'/%3E%3Cellipse cx='52' cy='58' rx='9' ry='4' transform='rotate(30 52 58)'/%3E%3Cellipse cx='84' cy='70' rx='9' ry='4' transform='rotate(-50 84 70)'/%3E%3Cellipse cx='60' cy='86' rx='9' ry='4' transform='rotate(35 60 86)'/%3E%3Cellipse cx='96' cy='98' rx='9' ry='4' transform='rotate(-45 96 98)'/%3E%3Cellipse cx='72' cy='112' rx='9' ry='4' transform='rotate(30 72 112)'/%3E%3Cellipse cx='106' cy='124' rx='9' ry='4' transform='rotate(-40 106 124)'/%3E%3Cellipse cx='86' cy='140' rx='9' ry='4' transform='rotate(35 86 140)'/%3E%3C/g%3E%3Cg fill='%23B996C9' opacity='.85'%3E%3Cellipse cx='66' cy='23' rx='4' ry='7' transform='rotate(0 66 30)'/%3E%3Cellipse cx='66' cy='23' rx='4' ry='7' transform='rotate(72 66 30)'/%3E%3Cellipse cx='66' cy='23' rx='4' ry='7' transform='rotate(144 66 30)'/%3E%3Cellipse cx='66' cy='23' rx='4' ry='7' transform='rotate(216 66 30)'/%3E%3Cellipse cx='66' cy='23' rx='4' ry='7' transform='rotate(288 66 30)'/%3E%3Cellipse cx='104' cy='85' rx='4' ry='7' transform='rotate(0 104 92)'/%3E%3Cellipse cx='104' cy='85' rx='4' ry='7' transform='rotate(72 104 92)'/%3E%3Cellipse cx='104' cy='85' rx='4' ry='7' transform='rotate(144 104 92)'/%3E%3Cellipse cx='104' cy='85' rx='4' ry='7' transform='rotate(216 104 92)'/%3E%3Cellipse cx='104' cy='85' rx='4' ry='7' transform='rotate(288 104 92)'/%3E%3C/g%3E%3C/svg%3E") right -1% bottom -1% / min(15rem, max(3.25rem, 30cqi)) auto no-repeat,
+    radial-gradient(30rem 22rem at 10% -5%, rgb(255 255 255 / .45), transparent 70%);
+}
+[data-paper="midnight"] {
+  --app: #1B1A19; --surface: rgb(255 255 255 / .05); --raised: rgb(255 255 255 / .08); --sheet: rgb(30 29 28 / .92); --solid: #262422;
+  --edge: rgb(255 255 255 / .22); --edge-low: rgb(255 255 255 / .06); --thumb: rgb(255 255 255 / .15); --line: rgb(255 255 255 / .10);
+  --rule: #35322E; --margin: #5C3B34; --ink: #EEE9E2; --muted: #A69F95;
+  --good: #4CC27A; --good-soft: #10301C; --bad: #F2796D; --within: #22A55E; --over: #D03B3B;
+  --paper-art: radial-gradient(ellipse at 50% 30%, transparent 40%, rgb(0 0 0 / .45) 100%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* Its preview has no ruled page in it, so the tile draws the lines itself. */
+.paper-tile[data-paper="notebook"]::before {
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(1.375rem - 1px), var(--rule) calc(1.375rem - 1px) 1.375rem) 0 .55rem,
+    linear-gradient(90deg, transparent .5rem, var(--margin) .5rem calc(.5rem + 1px), transparent calc(.5rem + 1px));
+}
+/* Dot Grid rules its lines in dots too. */
+html[data-paper="dots"] .ruled, html[data-paper="dots"] .part { border-style: dotted; border-width: 0 0 2px; }
+html[data-paper="dots"] .part { border-top-width: 2px; }
+
+/* Fonts: --font-ui is what the whole app is set in (tailwind's font-sans). */
+html[data-font="inter"] { --font-ui: var(--font-inter); }
+html[data-font="lora"] { --font-ui: var(--font-lora); }
+html[data-font="playfair"] { --font-ui: var(--font-playfair); }
+html[data-font="courier"] { --font-ui: var(--font-courier); }
+html[data-font="caveat"] { --font-ui: var(--font-caveat); }
+html[data-font="dancing"] { --font-ui: var(--font-dancing); }
+html[data-font="allura"] { --font-ui: var(--font-allura); }
+html[data-font="merri"] { --font-ui: var(--font-merri); }
+html[data-font="jetbrains"] { --font-ui: var(--font-jetbrains); }
+html[data-font="kalam"] { --font-ui: var(--font-kalam); }
+html[data-font="manrope"] { --font-ui: var(--font-manrope); }
+/* Script hands are small for their size: drawn larger so they stay readable. */
+/* Values measured so a line comes out about as wide as in Poppins. */
+html[data-font="caveat"] body, .font-tile[data-font="caveat"] { font-size-adjust: .56; }
+html[data-font="dancing"] body, .font-tile[data-font="dancing"] { font-size-adjust: .47; }
+html[data-font="allura"] body, .font-tile[data-font="allura"] { font-size-adjust: .42; }
+/* Playfair writes figures old-style, sinking below the line: amounts read better lined up. */
+html[data-font="playfair"] *, .font-tile[data-font="playfair"] * { --tw-numeric-figure: lining-nums; }
+html[data-font="playfair"] body, .font-tile[data-font="playfair"] { font-variant-numeric: lining-nums; }
+
+/* Settings: a preview of each paper, drawn in its own colours, and of each font. */
+.pick { --ring: var(--good); --ring-ink: var(--app); display: block; border-radius: 1rem; }
+.paper-tile, .font-tile {
+  position: relative; display: block; overflow: hidden; min-height: 7rem; padding: .8rem .9rem; border-radius: 1rem;
+  box-shadow: 0 0 0 1px var(--line), 0 10px 22px -16px rgb(0 0 0 / .45);
+}
+.paper-tile { container-type: inline-size; isolation: isolate; background: var(--app); color: var(--ink); }
+.paper-tile::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--paper-art); pointer-events: none; }
+/* The default's glows are sized for a window, under glass: drawn larger and fainter in a tile. */
+.paper-tile[data-paper="default"]::before { inset: 0 auto auto 0; width: 500%; height: 500%; transform: scale(.2); transform-origin: 0 0; opacity: .4; }
+.font-tile { background: var(--surface); backdrop-filter: blur(10px) saturate(1.7); }
+.pick[aria-pressed="true"] .paper-tile, .pick[aria-pressed="true"] .font-tile { box-shadow: 0 0 0 2.5px var(--ring), 0 10px 22px -16px rgb(0 0 0 / .45); }
+.pick:hover .paper-tile, .pick:hover .font-tile { filter: brightness(.98); }
+.pick .tick { background: var(--ring); color: var(--ring-ink); }
+
 @layer base {
   /* Room for the scrollbar is always kept, so nothing shifts when it comes or goes. */
   html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
@@ -64,14 +181,11 @@
   body::before {
     /* lvh: stays put while a phone's address bar slides away. */
     content: ''; position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; transform: translateZ(0);
-    background:
-      radial-gradient(34rem 26rem at 8% -4%, var(--glow-a), transparent 70%),
-      radial-gradient(32rem 30rem at 104% 34%, var(--glow-b), transparent 70%),
-      radial-gradient(36rem 26rem at 30% 106%, var(--glow-c), transparent 70%);
+    background: var(--paper-art);
   }
   /* iOS zooms into any field under 16px. */
   input, textarea, .field { font-size: 16px; }
-  input, textarea, button { font-family: inherit; color: inherit; }
+  input, textarea, button { font-family: inherit; font-size-adjust: inherit; color: inherit; }
   input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   fieldset { min-width: 0; }       /* browsers default it to its content's width */
   :focus-visible { outline: 2px solid var(--good); outline-offset: 2px; border-radius: 4px; }

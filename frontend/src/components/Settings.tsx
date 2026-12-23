@@ -6,15 +6,16 @@ import { signOut } from '@/lib/auth';
 import { go } from '@/lib/route';
 import { resetTours, TOUR_IDS, TOURS, type TourId } from '@/lib/tours';
 import { useRows, useStatus } from '@/lib/store';
-import { getTheme, setTheme, showToast, type Theme } from '@/lib/ui';
+import { showToast } from '@/lib/ui';
 import type { User } from '@/lib/types';
+import Appearance from './Appearance';
 import Encryption from './Encryption';
 import Reminders from './Reminders';
 import NutritionSetup from './NutritionSetup';
 import { Credit, PageFrame } from './PageFrame';
 import { SourcesEditor } from './Sources';
 import { AboutVersion } from './Updates';
-import { Choices, Sheet } from './ui';
+import { Sheet } from './ui';
 
 /** Where each tour is shown: its own section, opened fresh. */
 const START: Record<TourId, () => void> = {
@@ -59,7 +60,6 @@ export default function Settings({ user }: { user: User }) {
   const profile = useRows('nutrition_profiles')[0];
   const hasMoney = useRows('money_sources').some(s => s.kind === 'account');
   const status = useStatus();
-  const [theme, pickTheme] = useState<Theme>(getTheme);
   const [editing, setEditing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const unsent = status.pending + status.rejected;
@@ -68,10 +68,7 @@ export default function Settings({ user }: { user: User }) {
     <PageFrame>
       <div className="wrap pb-10">
         <h1 className="pb-4 text-2xl font-medium">Settings</h1>
-        <Section title="Appearance">
-          <Choices label="Theme" value={theme} onChange={t => { pickTheme(t); setTheme(t); }}
-            options={[{ value: 'system', label: 'Match device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
-        </Section>
+        <Section title="Appearance"><Appearance /></Section>
         <Section title="Guided tours"><Tours /></Section>
         {profile && (
           <Section title="Daily targets">
