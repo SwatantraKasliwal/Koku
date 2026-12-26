@@ -1,6 +1,6 @@
 import { prisma } from '../db/client';
 import { appUrl, env } from '../config/env';
-import { sendEmail } from './email';
+import { mailer, sendEmail } from './email';
 import { unsubscribeUrl } from './unsubscribe';
 import { quoteFor } from './quotes';
 import { sendTo, sendToUser, type Sub } from './push';
@@ -116,11 +116,16 @@ export function dailyEmail(u: { name: string | null }, s: DayStatus, unsubscribe
   return { subject, text, html };
 }
 
+/** Emails that fail one after another mean the mail server can't be reached: the rest wait for the next run. */
+const GIVE_UP_AFTER = 2;
+
 /**
  * Everyone who wants it, whose own clock has passed 22:30 and who hasn't had tonight's:
- * claimed first, then emailed, missed day or not.
+ * claimed first, then emailed, missed day or not. An email that couldn't be sent gives its
+ * claim back, so the next run tries again, until midnight on the user's clock.
  */
-export async function runDailyEmail(now = new Date()): Promise<number> {
+export async function runDailyEmail(now = new Date()): Promise<{ sent: number; failed: number }> {
+  if (!mailer.enabled) return { sent: 0, failed: 0 };
   const due = await prisma.$queryRaw<Due[]>`
     UPDATE notepad.activity a
     SET email_sent_on = (${now}::timestamptz AT TIME ZONE COALESCE(a.tz, ${DEFAULT_TZ}))::date
@@ -130,14 +135,28 @@ export async function runDailyEmail(now = new Date()): Promise<number> {
       AND a.email_sent_on IS DISTINCT FROM (${now}::timestamptz AT TIME ZONE COALESCE(a.tz, ${DEFAULT_TZ}))::date
     RETURNING u.id::text AS id, u.email, u.name, COALESCE(a.tz, ${DEFAULT_TZ}) AS tz,
       to_char((${now}::timestamptz AT TIME ZONE COALESCE(a.tz, ${DEFAULT_TZ}))::date, 'YYYY-MM-DD') AS day`;
-  let sent = 0;
+  let sent = 0, inARow = 0;
+  const unsent: Due[] = [];
   for (const u of due) {
-    const unsubscribe = unsubscribeUrl(u.id);
-    const mail = dailyEmail(u, await dayStatus(u.id, u.day, u.tz), unsubscribe, quoteFor(u.day, 1));
-    if (mail && await sendEmail({ to: u.email, ...mail, unsubscribe })) sent++;
+    if (inARow >= GIVE_UP_AFTER) { unsent.push(u); continue; }
+    try {
+      const unsubscribe = unsubscribeUrl(u.id);
+      const mail = dailyEmail(u, await dayStatus(u.id, u.day, u.tz), unsubscribe, quoteFor(u.day, 1));
+      if (!mail) continue;
+      const outcome = await sendEmail({ to: u.email, ...mail, unsubscribe });
+      if (outcome === 'failed') { unsent.push(u); inARow++; } else inARow = 0;
+      if (outcome === 'sent') sent++;
+    } catch (err) {
+      console.error('[daily email]', err);
+      unsent.push(u);
+      inARow++;
+    }
   }
-  if (sent) console.log(`[daily email] sent ${sent}`);
-  return sent;
+  if (unsent.length) {
+    await prisma.$executeRaw`UPDATE notepad.activity SET email_sent_on = NULL WHERE user_id = ANY(${unsent.map(u => u.id)}::uuid[])`;
+  }
+  if (sent || unsent.length) console.log(`[daily email] sent ${sent}, to try again ${unsent.length}`);
+  return { sent, failed: unsent.length };
 }
 
 // ─── Abandoned accounts ─────────────────────────────────────────────────────
@@ -159,11 +178,12 @@ export async function runInactivity(now = new Date()): Promise<{ warned: number;
     WHERE u.id = a.user_id AND a.warned_at IS NULL
       AND a.last_seen_at < ${now}::timestamptz - make_interval(days => ${IDLE_DAYS}::int)
     RETURNING u.id::text AS id, u.email, u.name`;
+  let warned = 0, inARow = 0;
   for (const u of warn) {
     const on = longDate(new Date(now.getTime() + GRACE_DAYS * DAY));
     const body = `You haven't opened Koku for ${IDLE_DAYS} days. Open it before ${on} to keep your notes, or your account and everything in it will be deleted.`;
-    await sendToUser(u.id, { type: 'inactive', title: `Your Koku account will be deleted on ${on}`, body });
-    await sendEmail({
+    const pushed = await sendToUser(u.id, { type: 'inactive', title: `Your Koku account will be deleted on ${on}`, body });
+    const emailed = inARow >= GIVE_UP_AFTER ? 'failed' : await sendEmail({
       to: u.email,
       subject: `Your Koku account will be deleted on ${on}`,
       text: [
@@ -176,6 +196,11 @@ export async function runInactivity(now = new Date()): Promise<{ warned: number;
         'If you no longer need it, there is nothing to do.',
       ].join('\n'),
     });
+    inARow = emailed === 'failed' ? inARow + 1 : 0;
+    // Nobody loses an account over a warning that never left: it is taken back and tried again.
+    if (!pushed && (emailed === 'failed' || emailed === 'off')) {
+      await prisma.$executeRaw`UPDATE notepad.activity SET warned_at = NULL WHERE user_id = ${u.id}::uuid`;
+    } else warned++;
   }
 
   const doomed = await prisma.$queryRaw<{ id: string }[]>`
@@ -184,8 +209,8 @@ export async function runInactivity(now = new Date()): Promise<{ warned: number;
       AND warned_at < ${now}::timestamptz - make_interval(days => ${GRACE_DAYS}::int)`;
   let deleted = 0;
   for (const { id } of doomed) if (await deleteAccount(id, now)) deleted++;
-  if (warn.length || deleted) console.log(`[inactivity] warned ${warn.length}, deleted ${deleted}`);
-  return { warned: warn.length, deleted };
+  if (warned || deleted) console.log(`[inactivity] warned ${warned}, deleted ${deleted}`);
+  return { warned, deleted };
 }
 
 /** Koku's tables, children first. */
@@ -222,16 +247,21 @@ export async function deleteAccount(userId: string, now = new Date()): Promise<b
 
 // ─── Running them ───────────────────────────────────────────────────────────
 
-let running: Promise<unknown> | null = null;
+export interface JobsResult { reminded: number; emailed: number; emailsFailed: number; warned: number; deleted: number; /** Jobs that broke. */ errors: string[] }
+let running: Promise<JobsResult> | null = null;
 
-/** Both jobs, once. Overlapping calls share one run. */
-export function runJobs(now = new Date()) {
+/** Every job, once. Overlapping calls share one run, and one that breaks doesn't stop the others. */
+export function runJobs(now = new Date()): Promise<JobsResult> {
   running ??= (async () => {
+    const errors: string[] = [];
+    const attempt = async <T>(name: string, job: () => Promise<T>, otherwise: T): Promise<T> => {
+      try { return await job(); } catch (err) { console.error(`[jobs] ${name}`, err); errors.push(name); return otherwise; }
+    };
     try {
-      const reminded = await runNightly(now);
-      const emailed = await runDailyEmail(now);
-      const inactive = await runInactivity(now);
-      return { reminded, emailed, ...inactive };
+      const reminded = await attempt('reminder', () => runNightly(now), 0);
+      const email = await attempt('email', () => runDailyEmail(now), { sent: 0, failed: 0 });
+      const inactive = await attempt('inactivity', () => runInactivity(now), { warned: 0, deleted: 0 });
+      return { reminded, emailed: email.sent, emailsFailed: email.failed, ...inactive, errors };
     } finally {
       running = null;
     }

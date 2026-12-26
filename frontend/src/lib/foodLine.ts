@@ -249,7 +249,7 @@ const dishName = (e: Pick<FoodEntry, 'foodName' | 'text'>) => words(e.foodName ?
 export const sameDish = (foods: FoodEntry[], name: string): FoodEntry | undefined =>
   foods.find(e => e.status === 'ok' && !!e.grams && dishName(e) === words(name).join(' '));
 
-type Portion = Pick<FoodEntry, 'text' | 'grams' | 'per100' | 'calories' | 'protein' | 'carbs' | 'fat'>;
+type Portion = Pick<FoodEntry, 'text' | 'grams' | 'per100' | 'calories' | 'protein' | 'carbs' | 'fat' | 'fibre' | 'sat'>;
 
 /** Two helpings as one line. The totals are added, so they stay exact even if the numbers differed. */
 export function mergePortions(a: Portion, b: Portion, name: string): Portion {
@@ -258,12 +258,15 @@ export function mergePortions(a: Portion, b: Portion, name: string): Portion {
   const add = (x: number | null, y: number | null) => round((x ?? 0) + (y ?? 0));
   const grams = add(a.grams, b.grams);
   const total = { calories: add(a.calories, b.calories), protein: add(a.protein, b.protein), carbs: add(a.carbs, b.carbs), fat: add(a.fat, b.fat) };
+  // Known only when it is known of both.
+  const both = (x?: number | null, y?: number | null) => (x == null || y == null ? null : round(x + y));
+  const finer = { fibre: both(a.fibre, b.fibre), sat: both(a.sat, b.sat) };
   const each = (n: number) => Math.round((n / grams) * 100 * 1000) / 1000;
-  const same = a.per100 && b.per100 && (['cal', 'protein', 'carbs', 'fat'] as const).every(k => a.per100![k] === b.per100![k]);
+  const same = a.per100 && b.per100 && (['cal', 'protein', 'carbs', 'fat', 'fibre', 'sat'] as const).every(k => (a.per100![k] ?? null) === (b.per100![k] ?? null));
   return {
-    ...total, grams,
+    ...total, ...finer, grams,
     text: lineText(ua === ub ? { qty: pa.qty + pb.qty, unit: ua } : { qty: grams, unit: 'g' }, name),
-    per100: same ? a.per100 : { cal: each(total.calories), protein: each(total.protein), carbs: each(total.carbs), fat: each(total.fat) },
+    per100: same ? a.per100 : { cal: each(total.calories), protein: each(total.protein), carbs: each(total.carbs), fat: each(total.fat), fibre: finer.fibre === null ? null : each(finer.fibre), sat: finer.sat === null ? null : each(finer.sat) },
   };
 }
 

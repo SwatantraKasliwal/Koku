@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { parseLine, exactFood, resolved, ownFoods, isConfident, localSuggestions, foodKey, highlight, lineText, mergePortions, sameDish, startAmount, weighsIn } from '../src/lib/foodLine.ts';
 import { COMMON_FOODS } from '../src/lib/commonFoods.ts';
 import { computePlan, bodyError, sumDay } from '../src/lib/nutrition.ts';
-import { balances, openLoans, readLoan, readLoans } from '../src/lib/loans.ts';
+import { balances, lineDates, notePeople, openLoans, readLoan, readLoans } from '../src/lib/loans.ts';
+import { completed, completedEntry, detailFrom, forgetDetails, keepDetail, missingDetails } from '../src/lib/foodDetails.ts';
+import { fromOff, fromUsda, searchWeb } from '../src/lib/webFood.ts';
+import { finerTargets } from '../src/lib/nutrition.ts';
 import { buildIndex, queryWords, search } from '../src/lib/search.ts';
 import { summarize, cardBalances, parseAmount, rupees, looksLikeCardBill } from '../src/lib/money.ts';
 import { runOf, toAsk, trackedDays } from '../src/lib/consistency.ts';
@@ -119,7 +122,7 @@ test('a cut stops at the safe minimum, and weeks follow the real deficit', () =>
 });
 test('unresolved lines add nothing to the day', () => {
   const e = { calories: null, protein: null, carbs: null, fat: null } as FoodEntry;
-  assert.deepEqual(sumDay([e, { ...e, calories: 100.4 }]), { cal: 100, protein: 0, carbs: 0, fat: 0 });
+  assert.deepEqual(sumDay([e, { ...e, calories: 100.4 }]), { cal: 100, protein: 0, carbs: 0, fat: 0, fibre: 0, sat: 0, unsat: 0, unsplit: 0 });
 });
 
 const src = (id: string, kind: MoneySource['kind'], name: string): MoneySource => ({ ...stamp, id, kind, name, archived: false, creditLimit: null, renewalDay: null, billingDay: null });
@@ -193,7 +196,7 @@ test('a stopped supplement leaves the past as it was', () => {
 });
 test('a taken supplement adds its own nutrition to the day', () => {
   const whey = { ...tick('2026-12-10'), nutrition: { cal: 128, protein: 25, carbs: 2, fat: 1 } };
-  assert.deepEqual(sumDay([{ calories: 100, protein: 1, carbs: 1, fat: 1 } as FoodEntry], [whey, tick('2026-12-10')]), { cal: 228, protein: 26, carbs: 3, fat: 2 });
+  assert.deepEqual(sumDay([{ calories: 100, protein: 1, carbs: 1, fat: 1 } as FoodEntry], [whey, tick('2026-12-10')]), { cal: 228, protein: 26, carbs: 3, fat: 2, fibre: 0, sat: 0, unsat: 0, unsplit: 2 });
 });
 
 const figures = (cal: number, target = 2000): DayFigures =>
@@ -708,4 +711,126 @@ test('look: tampered or old saved values fall back safely, and the old light/dar
   // The pre-paint script is plain, self-contained JS.
   assert.doesNotThrow(() => new Function(PREPAINT));
   assert.ok(!/\bimport\b|require\(/.test(PREPAINT));
+});
+
+// ─── 2.2.0 ──────────────────────────────────────────────────────────────────
+
+const says = (line: string) => { const l = readLoan(line); return l ? `${l.kind}|${l.amount}|${l.person}` : '-'; };
+test('everyday words for moving money are loans when a person is named', () => {
+  for (const [line, want] of [
+    ['Sent 500 to Rahul', 'lent|500|Rahul'], ['transferred 2k to rahul', 'lent|2000|Rahul'], ['Given 500 to Rahul', 'lent|500|Rahul'], ['lended 500 to rahul', 'lent|500|Rahul'],
+    ['Rahul took 500', 'lent|500|Rahul'], ['Rahul has to give me 500', 'lent|500|Rahul'], ['Pending from Rahul 500', 'lent|500|Rahul'],
+    ['Rahul gave me 500', 'borrowed|500|Rahul'], ['Rahul sent me 500', 'borrowed|500|Rahul'], ['Need to give 500 to Rahul', 'borrowed|500|Rahul'], ['borowed 500 from rahul', 'borrowed|500|Rahul'],
+    ['Received 500 from Rahul', 'got_back|500|Rahul'], ['Rahul paid me 500', 'got_back|500|Rahul'], ['Got 500 from rahul', 'got_back|500|Rahul'], ['Rahul paid 500', 'got_back|500|Rahul'],
+    ['Paid 500 to Rahul', 'paid_back|500|Rahul'], ['Paid Rahul 500', 'paid_back|500|Rahul'],
+  ]) assert.equal(says(line), want, line);
+});
+test('spending and income are not loans', () => {
+  for (const line of ['Paid 500 for lunch', 'Paid electricity bill 900', 'Paid 900 to electricity board', 'Received salary 50000', 'Received 50000 from salary', 'Got 500 cashback',
+    'Paid 12000 rent to Mr Shah', 'Sent parcel 500', 'Took medicine 500', 'I took 500 mg', 'Given 500 thanks', 'Transfer 500'])
+    assert.equal(says(line), '-', line);
+  assert.deepEqual(readLoans('Paid:\nMilk 400\nRahul 500'), []);        // a heading of spending makes no loans
+});
+test('the number of a list is never the amount', () => {
+  for (const [line, want] of [
+    ['3. Borrowed 50 from Ayush', 'borrowed|50|Ayush'], ['2) gave 80 to Ayush', 'lent|80|Ayush'], ['(4) Lent 1200 to rahul', 'lent|1200|Rahul'], ['5. Lent 1200 to rahul', 'lent|1200|Rahul'],
+    ['12.Lent 20 to Rahul', 'lent|20|Rahul'], ['- [ ] Lent 75 to Rahul', 'lent|75|Rahul'], ['#7 Lent 300 to Rahul', 'lent|300|Rahul'], ['1. I lent Rahul 2503 rupees.', 'lent|2503|Rahul'],
+    ['Lent Rahul: 500', 'lent|500|Rahul'], ['Lent Rahul:500', 'lent|500|Rahul'], ['Lent Rahul - 500', 'lent|500|Rahul'], ['Lent Rahul -500', 'lent|500|Rahul'],
+    ['Lent 1.5k to Rahul', 'lent|1500|Rahul'], ['Lent 1,00,000 to Rahul', 'lent|100000|Rahul'], ['lent 99.99 to Rahul', 'lent|99.99|Rahul'],
+  ]) assert.equal(says(line), want, line);
+});
+const made = (n: number, amount: number, person: string, date: string, type: Transaction['type'] = 'lent'): Transaction =>
+  ({ ...loan(type, amount, person), id: `m${n}`, date, createdAt: `${date}T10:0${n}:00.000Z`, fromNoteId: 'note' });
+test('a note totals each person exactly as Money does', () => {
+  const mine = [made(1, 2503, 'Rahul', '2026-12-17'), made(2, 50000, 'Mayur patel', '2026-12-17'), made(3, 19000, 'Ayush', '2026-12-17'), made(4, 600, 'rahul', '2026-12-20'), made(5, 1200, 'Rahul', '2026-12-25')];
+  assert.deepEqual(notePeople(mine, mine).map(p => [p.person, p.amount, p.count, p.last]),
+    [['Mayur patel', 50000, 1, '2026-12-17'], ['Ayush', 19000, 1, '2026-12-17'], ['Rahul', 4303, 3, '2026-12-25']]);
+  const settled = { ...loan('got_back', 4303, 'Rahul'), date: '2026-12-26' };
+  const after = notePeople(mine, [...mine, settled]);
+  assert.equal(after.find(p => p.person === 'Rahul')!.amount, 0);
+  for (const b of balances([...mine, settled])) assert.equal(after.find(p => p.person === b.person)!.amount, b.amount);
+});
+test('each line gets the day it was put in Money; two alike take theirs in order', () => {
+  const note = { title: 'Money lent', content: '1. Lent 500 to Rahul\n\nmilk\n2. Lent 500 to Rahul\n3. Lent 70 to Amit' };
+  const linked = [made(2, 500, 'Rahul', '2026-12-25'), made(1, 500, 'Rahul', '2026-12-17')];
+  assert.deepEqual([...lineDates(note, linked)], [[0, '2026-12-17'], [3, '2026-12-25']]);
+  assert.deepEqual([...lineDates({ title: 'Lent 70 to Amit', content: 'x' }, [made(3, 70, 'Amit', '2026-12-17')])], []);   // the title has no line below
+});
+
+test('every built-in dish has its fibre and saturated fat, within its carbs and fat', () => {
+  for (const { name, per100: p } of COMMON_FOODS) {
+    assert.ok(p.fibre != null && p.sat != null, name);
+    assert.ok(p.sat! <= p.fat && p.fibre! <= p.carbs, name);
+  }
+});
+test('a day splits its fat; what isn’t known is said, not counted as nothing', () => {
+  const day = sumDay([{ calories: 300, protein: 1, carbs: 10, fat: 20, fibre: 4, sat: 8 }, { calories: 90, protein: 0, carbs: 0, fat: 10 }] as FoodEntry[]);
+  assert.deepEqual([day.fat, day.sat, day.unsat, day.unsplit, day.fibre], [30, 8, 12, 10, 4]);
+  assert.deepEqual(finerTargets({ cal: 2000, protein: 100, carbs: 250, fat: 60 }), { fibre: 28, sat: 22, unsat: 38 });
+});
+test('dishes from before are filled in, and their own figures always win', () => {
+  forgetDetails();
+  const old = eaten('100 g Paneer', 'Paneer', 100, { cal: 296, protein: 19, carbs: 4, fat: 23 });
+  const full = completedEntry(old);
+  assert.deepEqual([full.sat, full.fibre], [14.5, 0]);
+  assert.equal(old.sat, undefined);                                        // the row itself is untouched
+  assert.equal(completedEntry({ ...old, sat: 3, fibre: 1 }).sat, 3);
+  const mine = eaten('200 g Zorb', 'Zorb', 200, { cal: 100, protein: 1, carbs: 10, fat: 5 });
+  assert.equal(completedEntry(mine).sat, null);
+  assert.deepEqual(missingDetails([old, mine, mine]), ['Zorb']);
+  keepDetail('Zorb', { fibre: 3, share: 0.4 });
+  assert.deepEqual([completedEntry(mine).sat, completedEntry(mine).fibre], [4, 6]);
+  assert.deepEqual(missingDetails([mine]), []);
+  assert.equal(completed('Black water', { cal: 5, protein: 0, carbs: 1, fat: 0 }).sat, 0);   // no fat: no saturated fat
+  keepDetail('Zorb', { fibre: null, share: null });                        // looked up, nothing found: not asked again today
+  assert.deepEqual(missingDetails([mine]), []);
+  assert.deepEqual(missingDetails([mine], Date.now() + 31 * 86_400_000), ['Zorb']);
+  forgetDetails();
+});
+test('one mistyped product can’t decide a dish’s fat', () => {
+  const f = (name: string, fat: number, sat: number | null) => ({ name, per100: { cal: 100, protein: 0, carbs: 5, fat, sat, fibre: 2 }, from: 'database' as const });
+  const { share } = detailFrom('zorb', [f('Zorb', 10, 10), f('Zorb a', 10, 4), f('Zorb b', 10, 4.2), f('Other', 10, 9), f('Zorb c', 10, null)]);
+  assert.ok(Math.abs(share! - 0.42) < 1e-9);
+});
+test('figures of the public databases are read, and impossible ones dropped', () => {
+  const [u] = fromUsda([{ description: 'AVOCADOS, RAW', foodNutrients: [{ nutrientId: 1008, value: 160 }, { nutrientId: 1004, value: 14.7 }, { nutrientId: 1258, value: 2.13 }, { nutrientId: 1079, value: 6.7 }] }]);
+  assert.deepEqual([u.name, u.per100.fat, u.per100.sat, u.per100.fibre], ['Avocados, Raw', 14.7, 2.13, 6.7]);
+  const off = fromOff([
+    { product_name: 'Paneer', brands: 'Amul,Other', nutriments: { 'energy-kcal_100g': '300', fat_100g: 25, 'saturated-fat_100g': 15 } },
+    { product_name: 'Broken', nutriments: { 'energy-kcal_100g': 4000, fat_100g: 25 } },
+    { product_name: 'Fatter than fat', nutriments: { 'energy-kcal_100g': 100, fat_100g: 5, 'saturated-fat_100g': 50 } },
+    { product_name: 'Empty' }, {},
+  ]);
+  assert.deepEqual(off.map(f => [f.name, f.per100.sat, f.per100.fibre]), [['Paneer (Amul)', 15, undefined]]);
+});
+test('the web is asked without cookies or address, one database may fail, both failing is an error', async () => {
+  const real = globalThis.fetch;
+  const asked: RequestInit[] = [];
+  const answer = (usda: number, off: number) => { globalThis.fetch = (async (url: string, init: RequestInit) => {
+    asked.push(init);
+    const status = url.includes('usda') ? usda : off;
+    return new Response(JSON.stringify(url.includes('usda') ? { foods: [] } : { hits: [{ product_name: 'Zorb', nutriments: { 'energy-kcal_100g': 90 } }, { product_name: 'Unrelated', nutriments: { 'energy-kcal_100g': 90 } }] }), { status });
+  }) as typeof fetch; };
+  try {
+    answer(500, 200);
+    assert.deepEqual((await searchWeb('zorb')).map(f => f.name), ['Zorb']);
+    for (const i of asked) assert.deepEqual([i.credentials, i.referrerPolicy], ['omit', 'no-referrer']);
+    answer(500, 500);
+    await assert.rejects(searchWeb('zorb'));
+    answer(429, 200);
+    await searchWeb('zorb');
+    const before = asked.length;
+    await searchWeb('zorb');
+    assert.equal(asked.length, before + 1);                                // "too many": that one is left alone for a while
+  } finally { globalThis.fetch = real; }
+});
+test('reading a long note stays quick', () => {
+  const text = Array.from({ length: 3000 }, (_, i) => `${i % 900}. ${['Lent', 'Paid', 'milk', 'Sent'][i % 4]} ${i + 100} to Person${i} and some more words here`).join('\n');
+  const t0 = performance.now();
+  readLoans(text);
+  assert.ok(performance.now() - t0 < 1500, `${Math.round(performance.now() - t0)} ms`);
+  const hostile = `lent ${'a '.repeat(190)}1`;                              // as long as a line is ever read
+  const t1 = performance.now();
+  readLoans(hostile);
+  assert.ok(performance.now() - t1 < 200);
 });

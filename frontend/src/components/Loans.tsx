@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, HandCoins, X } from 'lucide-react';
-import { shortDate, today } from '@/lib/dates';
-import { balances, isOut, LOAN_LABEL, loanKey, loanSource, loanText, openLoans, readLoans, type Balance, type LoanLine } from '@/lib/loans';
+import { dayMonth, shortDate, today } from '@/lib/dates';
+import { balances, isOut, lineDates, LOAN_LABEL, loanKey, loanSource, loanText, notePeople, openLoans, readLoans, type Balance, type LoanLine } from '@/lib/loans';
 import { parseAmount, rupees } from '@/lib/money';
-import { ensurePage, openOn } from '@/lib/notes';
+import { ensurePage, openOn, useTransactions } from '@/lib/notes';
 import { go } from '@/lib/route';
 import { getRows, insert, remove, update, useRows } from '@/lib/store';
 import { showToast } from '@/lib/ui';
@@ -50,21 +50,56 @@ function useNoteLoans(note?: Note) {
   return { loans, linked };
 }
 
-/** Loans of this note that are in Money, each leading to its day there. */
+/** Everyone this note lent to or borrowed from, with where things stand in Money. Leads to their last entry there. */
 export function NoteLinks({ note }: { note: Note }) {
-  const all = useRows('transactions');
-  const linked = all.filter(t => t.fromNoteId === note.id);
-  if (!linked.length) return null;
+  const all = useTransactions();
+  const people = useMemo(() => notePeople(all.filter(t => t.fromNoteId === note.id), all), [all, note.id]);
+  if (!people.length) return null;
   return (
-    <ul aria-label="In Money" className="flex flex-wrap gap-1.5 border-b border-rule py-2 pl-[calc(var(--gutter)+0.75rem)] pr-3">
-      {linked.map(t => (
-        <li key={t.id}>
-          <button className="chip gap-1.5 !text-[13px]" onClick={() => openOn('money', t.date)}>
-            <Check size={14} strokeWidth={2.5} className="shrink-0 text-good" aria-hidden />{loanText(t.type as LoanKind, t.person)} · {rupees(t.amount)}
+    <ul aria-label="In Money" className="border-b border-rule py-1 pl-[calc(var(--gutter)+0.75rem)] pr-3 sm:pl-[calc(var(--gutter)+1rem)]">
+      {people.map(p => (
+        <li key={p.person}>
+          <button className="flex min-h-[44px] w-full items-center gap-2 py-1 text-left" onClick={() => openOn('money', p.last)}>
+            <Check size={15} strokeWidth={2.5} className="shrink-0 text-good" aria-hidden />
+            <span className="min-w-0 flex-1 text-[15px] leading-snug">
+              {p.person}
+              <span className="block text-[13px] text-muted">{p.amount ? owes(p) : 'settled'} · {p.count} {p.count === 1 ? 'entry' : 'entries'} here</span>
+            </span>
+            <span className="shrink-0 text-right tabular-nums">
+              <span className={`block font-medium leading-snug ${p.amount > 0 ? 'text-good' : p.amount < 0 ? 'text-bad' : 'text-muted'}`}>{rupees(Math.abs(p.amount))}</span>
+              <span className="block text-[13px] leading-snug text-muted">{shortDate(p.last)}</span>
+            </span>
           </button>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The day each loan was put in Money, by line of the note. Empty for a note without any. */
+export function useLineDates(note?: Note): Map<number, string> {
+  const all = useRows('transactions');
+  return useMemo(() => {
+    const linked = note ? all.filter(t => t.fromNoteId === note.id) : [];
+    return note && linked.length ? lineDates(note, linked) : new Map();
+  }, [all, note]);
+}
+
+/**
+ * Those days, faint at the right of their lines. A text box can't hold them, so the text is laid
+ * out once more over it, unseen: `className` has to be the box's own, or the lines drift apart.
+ */
+export function LineDates({ text, dates, className }: { text: string; dates: Map<number, string>; className: string }) {
+  if (!dates.size) return null;
+  return (
+    <div aria-hidden className={`pointer-events-none absolute inset-0 select-none overflow-hidden whitespace-pre-wrap text-transparent [overflow-wrap:break-word] ${className}`} style={{ backgroundImage: 'none' }}>
+      {text.split('\n').map((line, i) => (
+        <div key={i}>
+          {line || '\u200b'}
+          {dates.has(i) && <span data-line-date className="absolute right-3 text-[13px] tabular-nums text-muted opacity-70">{dayMonth(dates.get(i)!)}</span>}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -158,7 +193,7 @@ function LoanCard({ noteId, loan, was, more, onSkip }: { noteId: string; loan: L
 
 // ─── On the money page ──────────────────────────────────────────────────────
 
-export const owes = (b: Balance) => (b.amount > 0 ? 'owes you' : 'you owe');
+export const owes = (b: Pick<Balance, 'amount'>) => (b.amount > 0 ? 'owes you' : 'you owe');
 
 /** Who still owes whom. Gone once everything is settled. */
 export function LoanPanel({ txs }: { txs: Transaction[] }) {

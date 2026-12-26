@@ -7,7 +7,12 @@ export interface Row {
   deletedAt: string | null;
 }
 
-export interface Macros { cal: number; protein: number; carbs: number; fat: number }
+export interface Macros {
+  cal: number; protein: number; carbs: number; fat: number;
+  /** Grams. Missing or null: not known, which is not the same as none. What is not saturated is counted as unsaturated. */
+  fibre?: number | null;
+  sat?: number | null;
+}
 
 export type NoteType = 'normal' | 'calorie' | 'money';
 
@@ -82,6 +87,8 @@ export interface FoodEntry extends Row {
   protein: number | null;
   carbs: number | null;
   fat: number | null;
+  fibre?: number | null;     // both from 2.2.0 on; see foodDetails.ts for lines without them
+  sat?: number | null;
   status: FoodStatus;
 }
 

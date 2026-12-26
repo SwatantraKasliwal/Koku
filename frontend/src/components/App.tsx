@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { startAuth, useAuth } from '@/lib/auth';
-import { usePendingLookups } from '@/lib/foodSearch';
+import { useMissingDetails, usePendingLookups } from '@/lib/foodSearch';
 import { openDay, today } from '@/lib/dates';
 import { useRoute } from '@/lib/route';
 import { syncNow, useRows, useStatus } from '@/lib/store';
@@ -88,6 +88,7 @@ function Notebook({ user }: { user: User }) {
   const notes = useRows('notes');
   const status = useStatus();
   usePendingLookups();
+  useMissingDetails();
 
   const view = route.settings ? 'settings' : route.search ? 'search' : route.rhythm ? `rhythm ${route.rhythm}` : route.note ?? (route.open ? `${route.open}${route.analysis ? ' analysis' : ''}` : 'home');
   useEffect(() => { window.scrollTo(0, 0); }, [view]);

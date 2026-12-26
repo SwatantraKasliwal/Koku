@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { insert, getRows, useRows } from './store.ts';
 import { addDays, firstOpenDay, longDate, monthOnly, monthStart, today } from './dates.ts';
 import { go } from './route.ts';
-import { sumDay } from './nutrition.ts';
+import { sumDay, type DayTotal } from './nutrition.ts';
+import { completedEntry, useDetails } from './foodDetails.ts';
 import type { FoodEntry, Macros, Note, NutritionProfile, SupplementLog, Transaction } from './types.ts';
 
 // The trackers are one section each. Underneath, calorie lines hang off a note per day
@@ -52,7 +53,7 @@ export interface CalorieDay {
   date: string;
   foods: FoodEntry[];
   taken: SupplementLog[];
-  total: Macros;
+  total: DayTotal;
   /** The targets in force that day. */
   targets: Macros | null;
 }
@@ -63,6 +64,7 @@ export function useCalorieDays(): Map<string, CalorieDay> {
   const food = useRows('food_entries');
   const logs = useRows('supplement_logs');
   const profile = useRows('nutrition_profiles')[0];
+  const details = useDetails();
   return useMemo(() => {
     const now = profile ? targetsOf(profile) : null;
     const days = new Map<string, CalorieDay>();
@@ -77,11 +79,12 @@ export function useCalorieDays(): Map<string, CalorieDay> {
       dateOf.set(n.id, n.date);
       if (n.targets) day(n.date).targets = n.targets;
     }
-    for (const f of food) { const date = dateOf.get(f.noteId); if (date) day(date).foods.push(f); }
+    for (const f of food) { const date = dateOf.get(f.noteId); if (date) day(date).foods.push(completedEntry(f)); }
     for (const l of logs) day(l.date).taken.push(l);
     for (const d of days.values()) d.total = sumDay(d.foods, d.taken);
     return days;
-  }, [notes, food, logs, profile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, food, logs, profile, details]);
 }
 
 /** Every transaction, oldest first. */

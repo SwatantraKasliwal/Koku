@@ -83,21 +83,44 @@ export function bodyError(b: BodyDetails): string | null {
 /** Nutrition for an amount of food, rounded to what the database keeps. */
 export function scale(per100: Macros, grams: number) {
   const r = (n: number) => Math.round((n * grams) / 100 * 100) / 100;
-  return { calories: r(per100.cal), protein: r(per100.protein), carbs: r(per100.carbs), fat: r(per100.fat) };
+  const known = (n?: number | null) => (n == null ? null : r(n));
+  return { calories: r(per100.cal), protein: r(per100.protein), carbs: r(per100.carbs), fat: r(per100.fat), fibre: known(per100.fibre), sat: known(per100.sat) };
+}
+
+/** Fibre to reach, 14 g per 1000 kcal (US dietary guidelines); saturated fat to stay under, a tenth of the calories (WHO). */
+export function finerTargets(t: Macros) {
+  const sat = Math.round((t.cal * 0.1) / 9);
+  return { fibre: Math.round((t.cal * 14) / 1000), sat, unsat: Math.max(0, t.fat - sat) };
+}
+
+export interface DayTotal extends Macros {
+  fibre: number;
+  sat: number;
+  unsat: number;
+  /** Fat of dishes whose kinds of fat aren't known: in `fat`, in neither of the two. */
+  unsplit: number;
 }
 
 /** A day's total: its food, plus the supplements taken that have calories of their own. */
-export function sumDay(foods: FoodEntry[], taken: SupplementLog[] = []): Macros {
-  const t = { cal: 0, protein: 0, carbs: 0, fat: 0 };
+export function sumDay(foods: FoodEntry[], taken: SupplementLog[] = []): DayTotal {
+  const t = { cal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sat: 0, unsat: 0, unsplit: 0 };
+  const finer = (fat: number, fibre?: number | null, sat?: number | null) => {
+    t.fibre += fibre ?? 0;
+    if (sat == null) { t.unsplit += fat; return; }
+    t.sat += Math.min(sat, fat);
+    t.unsat += Math.max(0, fat - sat);
+  };
   for (const e of foods) {
     t.cal += e.calories ?? 0;
     t.protein += e.protein ?? 0;
     t.carbs += e.carbs ?? 0;
     t.fat += e.fat ?? 0;
+    finer(e.fat ?? 0, e.fibre, e.sat);
   }
   for (const { nutrition: n } of taken) {
     if (!n) continue;
     t.cal += n.cal; t.protein += n.protein; t.carbs += n.carbs; t.fat += n.fat;
+    finer(n.fat, n.fibre, n.sat);
   }
-  return { cal: Math.round(t.cal), protein: Math.round(t.protein), carbs: Math.round(t.carbs), fat: Math.round(t.fat) };
+  return Object.fromEntries(Object.entries(t).map(([k, n]) => [k, Math.round(n)])) as unknown as DayTotal;
 }

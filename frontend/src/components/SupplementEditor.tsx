@@ -15,14 +15,16 @@ export default function SupplementEditor({ supplement: s, date, onClose }: { sup
   const [name, setName] = useState(s.name);
   const [dose, setDose] = useState(s.dose);
   const [n, setN] = useState<Macros>(s.nutrition ?? EMPTY);
+  const [error, setError] = useState<string | null>(null);
   const from = date === today() ? 'today' : dayMonth(date);
   const logsFromHere = () => getRows('supplement_logs').filter(l => l.supplementId === s.id && l.date >= date);
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const each = { cal: n.cal || 0, protein: n.protein || 0, carbs: n.carbs || 0, fat: n.fat || 0 };
-    const nutrition = Object.values(each).some(v => v > 0) ? each : null;
+    const each = { cal: n.cal || 0, protein: n.protein || 0, carbs: n.carbs || 0, fat: n.fat || 0, fibre: n.fibre || 0, sat: n.sat ?? null };
+    if ((each.sat ?? 0) > each.fat + 0.05) { setError('Saturated fat is part of the fat, so it can’t be more than it.'); return; }
+    const nutrition = Object.values(each).some(v => v) ? each : null;
     update('supplements', s.id, { name: name.trim(), dose: dose.trim(), nutrition });
     for (const l of logsFromHere()) update('supplement_logs', l.id, { dose: dose.trim(), nutrition });
     onClose();
@@ -50,11 +52,12 @@ export default function SupplementEditor({ supplement: s, date, onClose }: { sup
         <fieldset>
           <legend className="pb-2 text-sm text-muted">Nutrition in one dose, if it has any. Counted on the days it is taken.</legend>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {([['cal', 'Calories (kcal)'], ['protein', 'Protein (g)'], ['carbs', 'Carbs (g)'], ['fat', 'Fat (g)']] as const).map(([k, label]) => (
-              <Field key={k} label={label}><NumberField value={n[k]} onChange={v => setN(x => ({ ...x, [k]: v }))} /></Field>
+            {([['cal', 'Calories (kcal)'], ['protein', 'Protein (g)'], ['carbs', 'Carbs (g)'], ['fat', 'Fat (g)'], ['fibre', 'Fibre (g)'], ['sat', 'Saturated fat (g)']] as const).map(([k, label]) => (
+              <Field key={k} label={label}><NumberField value={n[k] ?? NaN} onChange={v => { setN(x => ({ ...x, [k]: Number.isNaN(v) ? (k === 'sat' ? null : NaN) : v })); setError(null); }} /></Field>
             ))}
           </div>
         </fieldset>
+        {error && <p role="alert" className="text-sm text-bad">{error}</p>}
         <div className="flex gap-3">
           <button type="button" className="btn-soft text-bad" onClick={stop}>Remove</button>
           <button className="btn-main flex-1">Save</button>

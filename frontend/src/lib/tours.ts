@@ -38,7 +38,7 @@ export const TOURS: Record<TourId, Tour> = {
       { target: 'consistency', title: 'Your streak', text: 'Days in a row with something logged. An empty day asks: a fast, or forgotten? A fast keeps the streak.' },
       { target: 'cal-supplements', title: 'Supplements', text: 'Add one once and it comes back every day. Tick it when taken; any calories in it are counted.' },
       { target: 'cal-food', title: 'Add food', text: 'Search a dish, then say how much, in grams, ounces or pieces. Your own past entries come first, and every number can be changed.' },
-      { target: 'cal-summary', title: 'What’s left', text: 'Calories, protein, carbs and fat against today’s targets, as you go.' },
+      { target: 'cal-summary', title: 'What’s left', text: 'Calories, protein, carbs, fat and fibre against today’s targets, with the fat split into saturated and unsaturated.' },
       { target: 'tracker-analysis', title: 'Detailed analysis', text: 'A calendar of the month, days over target, and daily and monthly charts.' },
     ],
   },

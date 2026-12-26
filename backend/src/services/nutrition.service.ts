@@ -20,6 +20,8 @@ export interface FoodResult {
   carbs: number;
   fat: number;
   fibre: number;
+  /** null: the source doesn't say. */
+  saturated: number | null;
   source: string;
 }
 
@@ -45,7 +47,13 @@ interface FDCNutrient { nutrientId?: number; value?: number }
 interface FDCFood { description?: string; foodNutrients?: FDCNutrient[] }
 
 // USDA nutrient ids
-const N_ENERGY = 1008, N_PROTEIN = 1003, N_CARB = 1005, N_FAT = 1004, N_FIBRE = 1079;
+const N_ENERGY = 1008, N_PROTEIN = 1003, N_CARB = 1005, N_FAT = 1004, N_FIBRE = 1079, N_SATURATED = 1258;
+
+/** A figure that is only used when the source gives one. */
+function known(v: unknown): number | null {
+  const n = v === undefined || v === null || v === '' ? NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? round2(n) : null;
+}
 
 function pick(arr: FDCNutrient[] | undefined, id: number): number {
   return num(arr?.find(n => n.nutrientId === id)?.value);
@@ -81,6 +89,7 @@ async function searchUSDA(
       carbs:           pick(f.foodNutrients, N_CARB),
       fat:             pick(f.foodNutrients, N_FAT),
       fibre:           pick(f.foodNutrients, N_FIBRE),
+      saturated:       known(f.foodNutrients?.find(n => n.nutrientId === N_SATURATED)?.value),
       source:          'usda',
     });
   }
@@ -98,6 +107,7 @@ interface OFFNutriments {
   carbohydrates_100g?: number | string;
   fat_100g?: number | string;
   fiber_100g?: number | string;
+  'saturated-fat_100g'?: number | string;
 }
 interface OFFProduct { product_name?: string; brands?: string | string[]; nutriments?: OFFNutriments }
 
@@ -123,6 +133,7 @@ async function searchOFF(query: string): Promise<NewFood[]> {
       carbs:           num(p.nutriments?.carbohydrates_100g),
       fat:             num(p.nutriments?.fat_100g),
       fibre:           num(p.nutriments?.fiber_100g),
+      saturated:       known(p.nutriments?.['saturated-fat_100g']),
       source:          'openfoodfacts',
     });
   }
@@ -131,7 +142,7 @@ async function searchOFF(query: string): Promise<NewFood[]> {
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-function toResult(f: Food): FoodResult {
+function toResult(f: Food & { saturated?: unknown }): FoodResult {
   return {
     id:              Number(f.id),
     name:            f.name,
@@ -140,6 +151,7 @@ function toResult(f: Food): FoodResult {
     carbs:           Number(f.carbs),
     fat:             Number(f.fat),
     fibre:           Number(f.fibre),
+    saturated:       known(f.saturated),
     source:          f.source,
   };
 }
@@ -282,11 +294,20 @@ async function persist(items: NewFood[]): Promise<FoodResult[]> {
   const rows = [...byKey.values()];
   if (rows.length === 0) return [];
 
-  await prisma.food.createMany({ data: rows, skipDuplicates: true });
+  await prisma.food.createMany({ data: rows.map(({ saturated: _, ...r }) => r), skipDuplicates: true });
   const saved = await prisma.food.findMany({
     where: { OR: rows.map(r => ({ name: r.name, source: r.source })) },
   });
-  return saved.map(toResult);
+  const found = saved.map(f => ({ id: f.id, saturated: byKey.get(`${f.name}::${f.source}`)?.saturated ?? null }));
+  const told = found.filter(f => f.saturated !== null);
+  if (told.length) {
+    await prisma.$executeRaw`
+      INSERT INTO notepad.food_details (food_id, saturated)
+      SELECT * FROM unnest(${told.map(f => f.id)}::bigint[], ${told.map(f => f.saturated)}::numeric[])
+      ON CONFLICT (food_id) DO UPDATE SET saturated = EXCLUDED.saturated`
+      .catch(err => console.warn('[nutrition] saturated fat not kept:', (err as Error).message));
+  }
+  return saved.map((f, i) => toResult({ ...f, saturated: found[i].saturated }));
 }
 
 /** External results for one query: memory cache → in-flight share → APIs. */
@@ -341,13 +362,18 @@ async function searchCache(queries: string[]): Promise<Food[]> {
   const conds = [...patterns].map(p => Prisma.sql`${NORM} LIKE ${`%${p}%`}`);
   const headConds = heads.map(h => Prisma.sql`${NORM} LIKE ${`${h}%`}`);
 
-  return prisma.$queryRaw<Food[]>`
+  const rows = await prisma.$queryRaw<Food[]>`
     SELECT id, name, calories_per_100g AS "caloriesPer100g", protein, carbs, fat, fibre, source
     FROM foods
     WHERE ${Prisma.join(conds, ' OR ')}
     ORDER BY (${Prisma.join(headConds, ' OR ')}) DESC, length(name) ASC
     LIMIT 400
   `;
+  // On its own, so food search still works should this table not be there yet.
+  const fats = await prisma.$queryRaw<{ id: bigint; saturated: unknown }[]>`
+    SELECT food_id AS id, saturated FROM notepad.food_details WHERE food_id = ANY(${rows.map(r => r.id)}::bigint[])`.catch(() => []);
+  const fatOf = new Map(fats.map(f => [String(f.id), f.saturated]));
+  return rows.map(r => ({ ...r, saturated: fatOf.get(String(r.id)) }));
 }
 
 export interface SearchOutcome {
