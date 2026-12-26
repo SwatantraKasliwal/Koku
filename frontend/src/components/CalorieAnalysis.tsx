@@ -10,7 +10,7 @@ import { go } from '@/lib/route';
 import { insert, useRows } from '@/lib/store';
 import { adherence } from '@/lib/supplements';
 import { showToast } from '@/lib/ui';
-import { Bar } from './CaloriePage';
+import { Bar, FinerBars } from './CaloriePage';
 import { useConsistency } from './Consistency';
 import { Bars, Calendar, Card, MonthNav, Stat, Trend, type Cell } from './charts';
 import { PageFrame } from './PageFrame';
@@ -109,6 +109,7 @@ export default function CalorieAnalysis({ date }: { date: string }) {
               <Bar label="Carbs" value={f.average.carbs} target={f.averageTarget.carbs} unit=" g" stacked />
               <Bar label="Fat" value={f.average.fat} target={f.averageTarget.fat} unit=" g" stacked />
             </div>
+            <FinerBars total={f.finer} targets={f.averageTarget} />
             <p className="mt-3 text-[13px] text-muted">
               Logged {f.logged} of {plural(elapsed, 'day')}.{f.highest && ` Highest: ${kcal(f.highest.cal)} on ${dayMonth(f.highest.date)}.`}
             </p>
@@ -146,7 +147,7 @@ function PickedDay({ date, day, fasted }: { date: string; day?: CalorieDay; fast
         <h3 className="font-medium">{longDate(date)}</h3>
         {t && t.cal > 0 && <p className="tabular-nums">{kcal(t.cal)}{day.targets && <span className={diff > 0 ? 'text-bad' : 'text-muted'}> · {n(Math.abs(diff))} {diff > 0 ? 'over' : 'under'}</span>}</p>}
       </div>
-      {t && t.cal > 0 && <p className="text-sm tabular-nums text-muted">Protein {t.protein} g · Carbs {t.carbs} g · Fat {t.fat} g</p>}
+      {t && t.cal > 0 && <p className="text-sm tabular-nums text-muted">Protein {t.protein} g · Carbs {t.carbs} g · Fat {t.fat} g ({t.sat} saturated, {t.unsat} unsaturated{t.unsplit > 0 && `, ${t.unsplit} not known`}) · Fibre {t.fibre} g</p>}
       {day && (day.foods.length > 0 || day.taken.length > 0) ? (
         <ul className="mt-2">
           {day.foods.map(f => (

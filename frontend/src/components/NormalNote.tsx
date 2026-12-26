@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { today } from '@/lib/dates';
 import { insert, update } from '@/lib/store';
 import type { Note } from '@/lib/types';
-import { NoteLinks, NoteLoans } from './Loans';
+import { LineDates, NoteLinks, NoteLoans, useLineDates } from './Loans';
 import { PageFrame } from './PageFrame';
 import { Tour } from './Tour';
 import { GrowingText } from './ui';
@@ -18,6 +18,10 @@ export default function NormalNote({ id, note }: { id: string; note?: Note }) {
     if (note) update('notes', id, patch);
     else insert('notes', { type: 'normal', title: '', content: '', date: today(), targets: null, ...patch }, id);
   };
+
+  const dates = useLineDates(note);
+  // Room on the right for the dates, so no line ever runs under one.
+  const lines = `writing-lines pb-24 pl-[calc(var(--gutter)+0.75rem)] text-[16px] sm:pl-[calc(var(--gutter)+1rem)] sm:text-[17px] ${dates.size ? 'pr-[4.5rem]' : 'pr-3'}`;
 
   useLayoutEffect(() => {
     if (!note) title.current?.focus();
@@ -44,17 +48,20 @@ export default function NormalNote({ id, note }: { id: string; note?: Note }) {
           />
         </div>
         {note && <NoteLinks note={note} />}
-        <GrowingText
-          ref={body}
-          value={note?.content ?? ''}
-          data-tour="note-body"
-          placeholder="Start writing"
-          aria-label="Note"
-          maxLength={200_000}
-          onChange={e => write({ content: e.target.value })}
-          className="writing-lines w-full shrink-0 grow basis-auto pb-24 pl-[calc(var(--gutter)+0.75rem)] pr-3 text-[16px] sm:pl-[calc(var(--gutter)+1rem)] sm:text-[17px]"
-          style={{ minHeight: '70dvh' }}
-        />
+        <div className="relative flex shrink-0 grow flex-col">
+          <GrowingText
+            ref={body}
+            value={note?.content ?? ''}
+            data-tour="note-body"
+            placeholder="Start writing"
+            aria-label="Note"
+            maxLength={200_000}
+            onChange={e => write({ content: e.target.value })}
+            className={`w-full shrink-0 grow basis-auto ${lines}`}
+            style={{ minHeight: '70dvh' }}
+          />
+          <LineDates text={note?.content ?? ''} dates={dates} className={lines} />
+        </div>
       </div>
       {note && <NoteLoans note={note} />}
       <Tour id="notes" />

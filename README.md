@@ -64,7 +64,7 @@ ciphertext (`frontend/src/lib/crypto.ts`):
   server erases only once every plain row has its sealed copy (`backend/src/vault/legacy.ts`).
 - The old `/api/sync` answers 410, so a stale app can't write plain rows again.
 - Not hidden: account email and name (needed for sign-in), food searches sent to the
-  nutrition lookup, and what a device shows once unlocked.
+  nutrition lookup (Koku's server, and USDA and Open Food Facts from the browser, without cookies), and what a device shows once unlocked.
 
 **Reminders.** Web Push, as in Thali (`backend/src/notify/`). Each device subscribes with its
 own time zone; every 5 minutes the server sends a bare "it's time" to devices whose clock has
@@ -84,9 +84,17 @@ links to `/?open=calorie` and `/?rhythm=week`, carries a one-click unsubscribe (
 `/api/email/unsubscribe`), and can be turned off in Settings (`/api/email/prefs`). Gmail allows
 about 500 emails a day per account.
 
+Render's free servers can't reach a mail server (ports 25, 465 and 587 are closed), so there the
+backend hands each email over https to the web app (`frontend/src/app/mail/route.ts`), which sends
+it. That is automatic on Render (`APP_URL/mail`; `MAIL_RELAY_URL` changes it, `off` disables it).
+The web app then needs `SMTP_USER`, `SMTP_PASS` and the same `CRON_SECRET` as the backend (and
+`EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT` if they aren't the defaults). An email that can't be sent is
+tried again on the next run, until midnight; after two failures in a row the rest wait too.
+
 **Unused accounts.** Every authenticated request marks the user active (`notepad.activity`,
 at most every 10 minutes). After 30 days without, a warning goes by push and by email
-(SMTP: a Gmail account with an app password in `SMTP_USER`/`SMTP_PASS`). Using the app lifts it. Still unused
+(SMTP: a Gmail account with an app password in `SMTP_USER`/`SMTP_PASS`). Using the app lifts it. A warning that
+reached them neither way is taken back and tried again. Still unused
 7 days after the warning: every Koku row, the encryption key, the devices and the `public.users`
 row are deleted. If another app's table still refers to that row, it stays and the rest goes.
 A device that comes back gets 401 (or 409 from `/api/vault/sync` if the row stayed) and wipes
@@ -94,7 +102,8 @@ its copy. Migration 012 starts everyone's clock at the day it runs.
 
 **Jobs.** Both run inside the server every 5 minutes. On a host that sleeps when idle, also
 call `POST /api/jobs/run` with `Authorization: Bearer $CRON_SECRET` from an outside scheduler,
-every 5–15 minutes.
+every 5 minutes, which also keeps it awake. It answers within 20 seconds (202 if still busy), since
+cron-job.org gives up after 30, and lists what was sent, what failed and any job that broke (503).
 
 **Name.** The visible name is `APP_NAME` in `frontend/src/lib/version.ts` and the two names in
 `frontend/public/manifest.json`. Internal ids (`notepad` schema, cookies, storage keys) stay
@@ -124,11 +133,20 @@ and its copy would arrive unencrypted.
 
 **Calories.** Targets use Thali's formula; training days can only raise protein, because the
 activity level already covers exercise. Food lines match the user's own past entries, then
-a built-in list (`frontend/src/lib/commonFoods.ts`), then USDA / Open Food Facts. A
+a built-in list (`frontend/src/lib/commonFoods.ts`), then USDA / Open Food Facts. The browser
+asks those two directly (`frontend/src/lib/webFood.ts`), and the backend's search is the backup. USDA's
+shared `DEMO_KEY` allows about ten lookups an hour; build the web app with `NEXT_PUBLIC_FDC_KEY` (free,
+visible to anyone using the app) for more. A
 database match is used unasked only if it contains every word typed. The amount is asked in
 grams, ounces or pieces/cups, and every number can be overruled; the user's own numbers are
 used from then on. The same dish twice on one day becomes one line. Only the very same name
 counts: rice and fried rice stay apart.
+
+**Fibre and fats.** Unsaturated is the fat that isn't saturated. A dish without these figures (older
+lines, or a source that doesn't say) is filled in when shown, from the built-in list or a web lookup
+kept on the device (`frontend/src/lib/foodDetails.ts`), and never written back: that would mark old
+days as edited today. Fat of an unknown kind is shown as such. Targets: fibre 14 g per 1000 kcal,
+saturated fat at most a tenth of the calories. The backend keeps saturated fat in `notepad.food_details`.
 
 **Money.** One page per month. A card purchase is an expense on the day it is made; a *card
 bill* only moves money to the card, so it is never counted as a second expense.
@@ -143,6 +161,9 @@ neither income nor expense, and add up to a balance per person (`frontend/src/li
 written note is read line by line for them; the words, by language, are in
 `frontend/src/lib/loanWords.ts`. Nothing is recorded unasked: the note offers it, the user picks
 the account. The transaction keeps the note's id, and a line that changes later offers an update.
+The note shows each person's balance, the same figure as Money's, and each line the day it was recorded.
+Everyday words (`WEAK`: paid, sent, received …) count only with a person named, and not beside words of
+spending or income.
 
 **Weekly Rhythm.** Habits with a weekly goal, after the Weekly Rhythm Register of *The Compound
 Effect* (`frontend/src/lib/habits.ts`, screens in `Rhythm.tsx`, `RhythmInsights.tsx`, `HabitEditor.tsx`).

@@ -165,6 +165,34 @@ const T: Entry[] = [
   ['Milk chocolate', 'chocolate|dairy milk', 535, 7.7, 59.4, 29.7, 10],
 ];
 
+/**
+ * Fibre and saturated fat per 100 g of the dishes above, "name fibre saturated". From the
+ * same kind of source: USDA for single ingredients, typical home cooking for the rest.
+ */
+const FIBRE_AND_SATURATED = new Map((
+  'Boiled egg 0 3.3|Egg white 0 0|Fried egg 0 4.3|Omelette 0 3.3|Chicken breast, cooked 0 1|Chicken curry 0.8 1.6|Butter chicken 0.8 4.2|Tandoori chicken 0.4 1.4' +
+  '|Chicken biryani 0.8 1.5|Mutton curry 0.8 3.8|Fish, cooked 0 0.6|Fish curry 0.6 0.9|Salmon, cooked 0 2.4|Tuna, canned in water 0 0.2|Prawns, cooked 0 0.1|Paneer 0 14.5' +
+  '|Paneer butter masala 1 8.2|Palak paneer 1.6 5|Tofu 2.3 1.3|Soya chunks, dry 13 0.1|Whole milk 0 1.9|Toned milk 0 0.9|Curd 0 2.1|Greek yogurt 0 1.2' +
+  '|Buttermilk 0 0.6|Sweet lassi 0 1.4|Cheese slice 0 15|Butter 0 51|Ghee 0 62|Whey protein 0.5 2.5|White rice, cooked 0.4 0.1|Brown rice, cooked 1.6 0.2' +
+  '|Jeera rice 0.6 1|Fried rice 1.1 0.7|Vegetable pulao 1.3 0.9|Lemon rice 0.9 0.6|Curd rice 0.5 1.6|Khichdi 1.8 1.1|Roti 7.8 0.8|Butter roti 7 3.6' +
+  '|Plain paratha 6.5 4.2|Aloo paratha 4.3 3|Naan 2.2 1.2|Butter naan 2.2 4.4|Poori 5.5 2.3|Bhatura 2 2|White bread 2.7 0.7|Brown bread 6 0.7' +
+  '|Pav 2.4 1.1|Oats, dry 10.1 1.1|Muesli 7.5 1.5|Corn flakes 3.3 0.1|Pasta, cooked 1.8 0.2|Instant noodles, cooked 1 2.5|Quinoa, cooked 2.8 0.2|Idli 1.3 0.1' +
+  '|Plain dosa 1.3 0.8|Masala dosa 1.8 1|Uttapam 1.6 0.7|Medu vada 5 1.9|Vada pav 3 1.8|Upma 1.4 0.7|Poha 1.2 0.6|Pav bhaji 3 3' +
+  '|Samosa 2.8 4|Pakora 4 2.2|Dhokla 2.6 0.6|Chole bhature 4 1.6|Veg sandwich 2.6 2.4|Veg burger 2.8 2.6|Chicken burger 1.5 3|Pizza 2.3 4.5' +
+  '|French fries 3.8 2.3|Potato chips 4.4 9.5|Momos 1.6 0.9|Popcorn 14.5 0.6|Marie biscuit 2 6.2|Digestive biscuit 3.6 10|Dal, cooked 3.8 0.9|Dal makhani 3.8 3.8' +
+  '|Rajma 4.6 0.4|Chole 5 0.5|Chickpeas, boiled 7.6 0.3|Black chana, boiled 7.8 0.2|Roasted chana 17 0.7|Moong sprouts 1.8 0|Sambar 1.9 0.2|Rasam 0.6 0.1' +
+  '|Aloo sabzi 1.9 0.6|Aloo gobi 2.2 0.6|Bhindi sabzi 3 0.7|Mixed vegetable sabzi 2.9 0.6|Baingan bharta 2.8 0.7|Boiled potato 1.8 0|Sweet potato, boiled 2.5 0|Cucumber 0.5 0' +
+  '|Tomato 1.2 0|Onion 1.7 0|Carrot 2.8 0|Broccoli 3.3 0.1|Spinach 2.2 0.1|Green salad 1.5 0|Raita 0.4 2|Sweet corn, boiled 2.4 0.2' +
+  '|Banana 2.6 0.1|Apple 2.4 0|Orange 2.4 0|Mango 1.6 0.1|Papaya 1.7 0.1|Watermelon 0.4 0|Grapes 0.9 0.1|Pomegranate 4 0.1' +
+  '|Guava 5.4 0.3|Pineapple 1.4 0|Strawberries 2 0|Kiwi 3 0|Dates 8 0|Almonds 12.5 3.8|Cashews 3.3 7.8|Walnuts 6.7 6.1' +
+  '|Peanuts 8.5 6.3|Raisins 3.7 0.1|Peanut butter 6 10.3|Honey 0.2 0|Sugar 0 0|Jaggery 0 0|Cooking oil 0 13|Tea with milk 0 0.9' +
+  '|Coffee with milk 0 1.1|Black coffee 0 0|Green tea 0 0|Coconut water 1.1 0.2|Orange juice 0.2 0|Cola 0 0|Beer 0 0|Gulab jamun 0.6 6.5' +
+  '|Rasgulla 0 0.9|Jalebi 0.6 4|Laddu 3.4 9.5|Kheer 0.2 2.7|Ice cream 0.7 6.8|Dark chocolate 9 24|Milk chocolate 3.4 18.5'
+).split('|').map(row => {
+  const [, name, fibre, sat] = row.match(/^(.+) ([\d.]+) ([\d.]+)$/)!;
+  return [name, { fibre: Number(fibre), sat: Number(sat) }];
+}));
+
 export interface CommonFood {
   name: string;
   aliases: string[];
@@ -176,7 +204,7 @@ export interface CommonFood {
 export const COMMON_FOODS: CommonFood[] = T.map(([name, also, cal, protein, carbs, fat, piece, cup]) => ({
   name,
   aliases: [name, ...also.split('|').filter(Boolean)],
-  per100: { cal, protein, carbs, fat },
+  per100: { cal, protein, carbs, fat, ...FIBRE_AND_SATURATED.get(name) },
   piece,
   cup,
 }));

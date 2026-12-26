@@ -5,7 +5,7 @@ import { Check, HelpCircle, Loader2, Pill, Plus, Utensils } from 'lucide-react';
 import { addDays, dayLetter, dayMonth, firstOpenDay, PAST_DAYS, relativeDate, shortDate, today } from '@/lib/dates';
 import { amountText, parseLine } from '@/lib/foodLine';
 import { dayId, targetsOf, TITLE, useCalorieDays } from '@/lib/notes';
-import { sumDay } from '@/lib/nutrition';
+import { finerTargets, sumDay, type DayTotal } from '@/lib/nutrition';
 import { go } from '@/lib/route';
 import { insert, remove, useRows } from '@/lib/store';
 import { onDay } from '@/lib/supplements';
@@ -17,9 +17,12 @@ import FoodSheet from './FoodSheet';
 import { PageFrame, TrackerTitle } from './PageFrame';
 import { Tour } from './Tour';
 import SupplementEditor from './SupplementEditor';
-import { Count, Meter } from './ui';
+import { Count, Meter, Progress } from './ui';
 
 const n0 = (n: number | null) => (n === null ? '–' : String(Math.round(n)));
+
+/** Small amounts matter for these: 0.4 g is not 0. */
+const n1 = (n: number) => String(n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
 
 export default function CaloriePage({ date }: { date: string }) {
   const days = useCalorieDays();
@@ -109,6 +112,8 @@ function FoodLine({ entry: e, index, onOpen }: { entry: FoodEntry; index: number
             // Each figure stays in one piece; the line breaks between them.
             <span className="mt-1 flex flex-wrap gap-x-3 text-[13px] leading-snug tabular-nums text-muted [&>span]:whitespace-nowrap">
               <span>Protein {n0(e.protein)} g</span><span>Carbs {n0(e.carbs)} g</span><span>Fat {n0(e.fat)} g</span>
+              {e.fibre != null && <span>Fibre {n1(e.fibre)} g</span>}
+              {e.sat != null && !!e.fat && <><span>Saturated {n1(e.sat)} g</span><span>Unsaturated {n1(Math.max(0, e.fat - e.sat))} g</span></>}
             </span>
           ) : (
             <span className={`mt-1 block text-[13px] leading-snug ${e.status === 'unknown' ? 'text-bad' : 'text-muted'}`}>
@@ -184,19 +189,35 @@ function Supplements({ date, items, taken }: { date: string; items: Supplement[]
   );
 }
 
-export function Bar({ label, value, target, unit, stacked }: { label: string; value: number; target: number; unit: string; stacked?: boolean }) {
+/** `good`: more than the target is fine, so it never turns red. */
+export function Bar({ label, value, target, unit, stacked, good }: { label: string; value: number; target: number; unit: string; stacked?: boolean; good?: boolean }) {
   return (
     <div className="min-w-0">
       <div className={`flex justify-between gap-x-1 text-[13px] tabular-nums ${stacked ? 'flex-col sm:flex-row' : ''}`}>
         <span className="text-muted">{label}</span>
         <span className="whitespace-nowrap">{value.toLocaleString('en-IN')}<span className="text-muted"> / {target.toLocaleString('en-IN')}{unit}</span></span>
       </div>
-      <div className="mt-1"><Meter label={label} value={value} max={target} /></div>
+      <div className="mt-1">{good ? <Progress label={label} rate={target > 0 ? value / target : 0} /> : <Meter label={label} value={value} max={target} />}</div>
     </div>
   );
 }
 
-function DaySummary({ total, targets, uncounted }: { total: Macros; targets: Macros | null; uncounted: number }) {
+/** Under the three macros: fibre to reach, saturated fat to stay under, and the rest of the fat. */
+export function FinerBars({ total, targets }: { total: Pick<DayTotal, 'fibre' | 'sat' | 'unsat' | 'unsplit'>; targets: Macros }) {
+  const t = finerTargets(targets);
+  return (
+    <>
+      <div className="mt-2 grid grid-cols-3 gap-3 sm:gap-5">
+        <Bar label="Fibre" value={total.fibre} target={t.fibre} unit=" g" stacked good />
+        <Bar label="Saturated" value={total.sat} target={t.sat} unit=" g" stacked />
+        <Bar label="Unsaturated" value={total.unsat} target={t.unsat} unit=" g" stacked good />
+      </div>
+      {total.unsplit > 0 && <p className="mt-1.5 text-[13px] text-muted">{total.unsplit} g of the fat: kind not known</p>}
+    </>
+  );
+}
+
+function DaySummary({ total, targets, uncounted }: { total: DayTotal; targets: Macros | null; uncounted: number }) {
   if (!targets) return null;
   const left = targets.cal - total.cal;
   return (
@@ -213,6 +234,7 @@ function DaySummary({ total, targets, uncounted }: { total: Macros; targets: Mac
             <Bar label="Carbs" value={total.carbs} target={targets.carbs} unit=" g" stacked />
             <Bar label="Fat" value={total.fat} target={targets.fat} unit=" g" stacked />
           </div>
+          <FinerBars total={total} targets={targets} />
         </div>
       </div>
     </section>

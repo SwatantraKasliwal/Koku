@@ -33,7 +33,7 @@ const times = Object.keys(TIMES).map(k => fold(k)).sort((a, b) => b.length - a.l
 const FACTOR = new Map(Object.entries(TIMES).map(([k, v]) => [fold(k), v]));
 const word = (list: string) => `(?:${list})(?![\\p{L}\\p{M}])`;
 const AMOUNT = new RegExp(
-  `(?<![a-z\\d.,:/-])(?:(?<h1>${fold(HOME)})|(?<o1>${OTHER}))?\\s*(?<n>\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*(?<t>${times})(?![\\p{L}\\p{M}]))?(?:\\s*(?:/-|(?<h2>${word(fold(HOME))})|(?<o2>${OTHER})(?![a-z])))?`, 'gu');
+  `(?<![a-z\\d.,/]|\\d[:-]|[a-z]-)(?:(?<h1>${fold(HOME)})|(?<o1>${OTHER}))?\\s*(?<n>\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*(?<t>${times})(?![\\p{L}\\p{M}]))?(?:\\s*(?:/-|(?<h2>${word(fold(HOME))})|(?<o2>${OTHER})(?![a-z])))?`, 'gu');
 /** A number that is a date, a time, a share or a place in a row. */
 const NOT_MONEY = /^\s*(%|:\d|\/\d|-\d|(?:st|nd|rd|th|am|pm|days?|weeks?|months?|years?|din|mahine|hours?|hrs?|mins?|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?![a-z]{4,}))/;
 
@@ -116,13 +116,33 @@ const CURRENCY = new RegExp(`^(?:${fold(HOME)}|${OTHER}|${times})$`, 'u');
 const NEGATED = /(?<!\p{L})(?:not|never|didn't|didnt|don't|dont|won't|wont|nahi|nahin|nhi|नहीं)(?!\p{L})/u;
 /** "Rahul borrowed 500": someone else did it, so it is the other way round for the writer. */
 const MIRROR: Record<LoanKind, LoanKind> = { lent: 'borrowed', borrowed: 'lent', got_back: 'paid_back', paid_back: 'got_back' };
-const BY_SUBJECT = set('lent loaned borrowed repaid returned gave');
+const BY_SUBJECT = set('lent loaned lended borrowed borowed repaid returned gave took sent transferred');
 const SELF = set('i we ive');
 
-function phraseIn(s: string): { phrase: Phrase; at: number } | null {
+/** Spending and income, which the everyday words are used for just as often. */
+const NOT_A_LOAN = /(?<!\p{L})(?:salary|wages?|bills?|rent|emi|fees?|tax|gst|electricity|recharge|refunds?|cashback|interest|premium|insurance|subscription|grocer(?:y|ies)|vegetables?|milk|petrol|diesel|fuel|tickets?|fare|tip|donation|shop|store|market|mall|restaurant|hotel|cafe|office|company|school|college|hospital|clinic|doctor|landlord|maid|atm|wallet|savings?|fd|sip|amazon|flipkart|myntra|swiggy|zomato|blinkit|zepto|netflix|spotify|uber|ola|rapido|airtel|jio)(?!\p{L})/u;
+
+/** "Sent 500 to Rahul", "Paid Rahul 500", "Rahul took 500": is a person named where one belongs? */
+function weakFits(line: string, s: string, phrase: Phrase): boolean {
+  if (NOT_A_LOAN.test(s)) return false;
+  const last = phrase.parts.at(-1)!;
+  if (/(^| )me$/.test(last)) return personIn(line, phrase) !== '';
+  const words = line.split(/\s+/).map(w => w.replace(PUNCTUATION, ''));
+  const name = (w?: string) => !!w && /^\p{Lu}/u.test(w) && !SMALL.has(fold(w)) && !SELF.has(fold(w));
+  const plain = (w?: string) => !!w && /^\p{L}/u.test(w) && !SMALL.has(fold(w)) && !CURRENCY.test(fold(w));
+  const end = last.split(' ').at(-1)!;
+  const at = words.findIndex(w => fold(w) === end);
+  // After "to" or "from" any word that can be a name will do; without one it takes a capital letter.
+  // "Paid for lunch" names nobody, so "for" takes a capital letter too.
+  const fits = end === 'for' ? name : plain;
+  if (/^(to|from|for)$/.test(end)) return words.some((w, i) => fold(w) === end && fits(words[/^(my|our|the)$/i.test(words[i + 1] ?? '') ? i + 2 : i + 1]));
+  return name(words[at + 1]) || (at > 0 && at <= 2 && words.slice(0, at).every(name));
+}
+
+function phraseIn(s: string, line?: string): { phrase: Phrase; at: number } | null {
   for (const phrase of PHRASES) {           // longest first
     const m = phrase.find.exec(s);
-    if (m) return { phrase, at: m.index };
+    if (m && (!phrase.weak || (line !== undefined && weakFits(line, s, phrase)))) return { phrase, at: m.index };
   }
   return null;
 }
@@ -152,10 +172,16 @@ export function readLoan(line: string, inherited?: LoanKind): LoanLine | null {
   return loan;
 }
 
-function read(line: string, inherited?: LoanKind): LoanLine | null {
+/** "3. ", "3) ", "(3) ", "[ ] ", "- ": a place in a list, never the amount. Kept when it is the only number. */
+const MARKER = /^\s*(?:[-–—*•▪◦]\s*)?(?:\[[ xX✓]?\]\s*)?(?:#?\p{Nd}{1,3}\.(?!\p{Nd})|\(?\p{Nd}{1,3}\)|#\p{Nd}{1,3}\s)\s*/u;
+const unlisted = (line: string) => { const rest = line.replace(MARKER, ''); return /\p{Nd}/u.test(rest) ? rest : line; };
+
+function read(written: string, inherited?: LoanKind): LoanLine | null {
+  // "Rahul:500" is two words.
+  const line = unlisted(written).replace(/(\p{L}[:=])(?=[₹\p{Nd}])/gu, '$1 ');
   const s = fold(line);
   if (!/\d/.test(s)) return null;
-  const hit = phraseIn(s);
+  const hit = phraseIn(s, line);
   if ((!hit && !inherited) || NEGATED.test(s)) return null;
   const amount = amountIn(s);
   if (!amount) return null;
@@ -171,10 +197,13 @@ function read(line: string, inherited?: LoanKind): LoanLine | null {
  * Every loan in a note, in order. A line that is only the word, such as "Lent:", makes
  * the lines under it loans of that kind, up to the next empty line.
  */
-export function readLoans(text: string): LoanLine[] {
-  const out: LoanLine[] = [];
+export const readLoans = (text: string): LoanLine[] => loansByLine(text).map(l => l.loan);
+
+/** The same, each with the number of its line. */
+export function loansByLine(text: string): { line: number; loan: LoanLine }[] {
+  const out: { line: number; loan: LoanLine }[] = [];
   let under: LoanKind | undefined;
-  for (const raw of text.split('\n')) {
+  for (const [n, raw] of text.split('\n').entries()) {
     const line = raw.trim().slice(0, 400);
     if (!line) { under = undefined; continue; }
     if (!/\p{Nd}/u.test(line)) {
@@ -184,7 +213,7 @@ export function readLoans(text: string): LoanLine[] {
       continue;
     }
     const loan = readLoan(line, under);
-    if (loan) out.push(loan);
+    if (loan) out.push({ line: n, loan });
   }
   return out;
 }
@@ -195,11 +224,30 @@ const same = (a?: string | null, b?: string | null) => fold(a ?? '').trim() === 
 
 export interface Open { loan: LoanLine; /** Already in Money, but the line has since been rewritten. */ was?: Transaction }
 
+/** The transaction each loan was recorded as, where it still says the same; and the transactions left over. */
+export function matchLoans(loans: LoanLine[], linked: Transaction[]): { made: (Transaction | undefined)[]; left: Transaction[] } {
+  const left = [...linked].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+  const made = loans.map(l => {
+    const i = left.findIndex(t => t.type === l.kind && (l.amount === null || t.amount === l.amount) && same(t.person, l.person));
+    return i < 0 ? undefined : left.splice(i, 1)[0];
+  });
+  return { made, left };
+}
+
+/** The day each line of a note's text was put in Money, by line number. */
+export function lineDates(note: Pick<Note, 'title' | 'content'>, linked: Transaction[]): Map<number, string> {
+  const lines = loansByLine(loanSource(note));
+  const { made } = matchLoans(lines.map(l => l.loan), linked);
+  // loanSource puts the title and an empty line first.
+  const before = note.title.split('\n').length + 1;
+  return new Map(lines.flatMap(({ line }, i) => (made[i] && line >= before ? [[line - before, made[i].date] as const] : [])));
+}
+
 /** The note's loans that are not in Money yet, or no longer say the same there. */
 export function openLoans(loans: LoanLine[], linked: Transaction[]): Open[] {
-  const left = [...linked];
+  const { made, left } = matchLoans(loans, linked);
   const take = (fits: (t: Transaction) => boolean) => { const i = left.findIndex(fits); return i < 0 ? undefined : left.splice(i, 1)[0]; };
-  const rest = loans.filter(l => !take(t => t.type === l.kind && (l.amount === null || t.amount === l.amount) && same(t.person, l.person)));
+  const rest = loans.filter((_, i) => !made[i]);
   return rest.map(loan => ({
     loan,
     was: take(t => t.type === loan.kind && same(t.person, loan.person)) ?? take(t => t.amount === loan.amount && (t.type === loan.kind || same(t.person, loan.person))),
@@ -214,6 +262,27 @@ export const loanSource = (n: Pick<Note, 'title' | 'content'>) => `${n.title}\n\
 // ─── Who owes whom ──────────────────────────────────────────────────────────
 
 export interface Balance { person: string; /** Above zero: they owe. Below: it is owed to them. */ amount: number; last: string }
+
+export interface NotePerson extends Balance { /** Entries this note made. */ count: number }
+
+/**
+ * Everyone a note recorded a loan with, and where things stand with them now. The figure
+ * is Money's own, so note and Money always agree; 0 once settled.
+ */
+export function notePeople(linked: Transaction[], all: Transaction[]): NotePerson[] {
+  const standing = new Map(balances(all).map(b => [fold(b.person).trim(), b]));
+  const out = new Map<string, NotePerson>();
+  for (const t of linked) {
+    if (!isLoan(t.type)) continue;
+    const person = t.person?.trim() || 'Someone';
+    const key = fold(person);
+    const p = out.get(key) ?? { person, amount: standing.get(key)?.amount ?? 0, last: t.date, count: 0 };
+    p.count++;
+    if (t.date > p.last) p.last = t.date;
+    out.set(key, p);
+  }
+  return [...out.values()].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+}
 
 export function balances(txs: Transaction[]): Balance[] {
   const by = new Map<string, { person: string; paise: number; last: string }>();

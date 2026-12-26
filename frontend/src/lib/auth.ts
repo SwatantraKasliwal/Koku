@@ -5,6 +5,7 @@ import { closeStore, eraseStore, openStore } from './store.ts';
 import { finishLegacy } from './vault.ts';
 import { disablePush } from './push.ts';
 import { clearTonight } from './tonight.ts';
+import { forgetDetails } from './foodDetails.ts';
 import type { User } from './types.ts';
 
 /**
@@ -113,6 +114,7 @@ export async function signOut(user: User) {
   localStorage.setItem(LOGOUT_KEY, '1');
   localStorage.removeItem(USER_KEY);
   for (const k of Object.keys(localStorage)) if (k.startsWith('notepad_loans_skipped_')) localStorage.removeItem(k);
+  forgetDetails();
   await disablePush().catch(() => {});
   await clearTonight().catch(() => {});
   await eraseStore(user.id);

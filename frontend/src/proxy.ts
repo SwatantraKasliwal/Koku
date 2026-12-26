@@ -15,7 +15,8 @@ export function proxy(request: NextRequest) {
     `style-src 'self' 'unsafe-inline' https://accounts.google.com`,
     `font-src 'self'`,
     `img-src 'self' data: blob:`,
-    `connect-src 'self' https://accounts.google.com`,
+    // The two food databases the app asks directly (lib/webFood.ts).
+    `connect-src 'self' https://accounts.google.com https://api.nal.usda.gov https://search.openfoodfacts.org`,
     `frame-src https://accounts.google.com`,
     `worker-src 'self'`,
     `manifest-src 'self'`,

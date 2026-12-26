@@ -510,3 +510,140 @@ test('the thought of the day: a new one each night, a full lap before any repeat
   for (const d of days) assert.notEqual(quoteFor(d), quoteFor(d, 1));
   assert.equal(quoteFor('2026-12-22'), quoteFor('2026-12-22'));
 });
+
+/** A user who is due tonight's email, with a clock of their own so other tests' users stay out of it. */
+async function dueUser() {
+  const u = await newUser();
+  await new Promise(r => setTimeout(r, 50));
+  await prisma.$executeRaw`INSERT INTO notepad.activity (user_id) VALUES (${u.id}::uuid) ON CONFLICT DO NOTHING`;
+  return u;
+}
+const sentOn = async (id: string) =>
+  (await prisma.$queryRaw<{ d: string | null }[]>`SELECT email_sent_on::text AS d FROM notepad.activity WHERE user_id = ${id}::uuid`)[0].d;
+async function withMailer<T>(sendMail: (m: any) => Promise<unknown>, run: () => Promise<T>): Promise<T> {
+  const real = mailer.send;
+  mailer.send = sendMail;
+  try { return await run(); } finally { mailer.send = real; mailer.enabled = true; }
+}
+
+test('an email that could not be sent is tried again the same night; a refused address is not', async () => {
+  const { runDailyEmail } = require('../src/notify/jobs');
+  const { AddressRefused } = require('../src/notify/email');
+  const night = new Date('2027-01-05T17:01:00Z');                         // 22:31 in India
+  const a = await dueUser(), bad = await dueUser();
+  const down = await withMailer(async () => { throw new Error('connect ETIMEDOUT'); }, () => runDailyEmail(night));
+  assert.equal(down.sent, 0);
+  assert.ok(down.failed >= 2);
+  assert.equal(await sentOn(a.id), null);
+  const got: string[] = [];
+  await withMailer(async m => { if (m.to === bad.email) throw new AddressRefused('no such user'); got.push(m.to); }, () => runDailyEmail(night));
+  assert.ok(got.includes(a.email));
+  assert.equal(await sentOn(a.id), '2027-01-05');
+  assert.equal(await sentOn(bad.id), '2027-01-05');
+  got.length = 0;
+  await withMailer(async m => { got.push(m.to); }, () => runDailyEmail(night));
+  assert.deepEqual(got, []);
+});
+
+test('a dead mail server costs two tries, not one per user; email switched off claims nobody', async () => {
+  const { runDailyEmail } = require('../src/notify/jobs');
+  const night = new Date('2027-01-06T17:01:00Z');
+  const all = await Promise.all(Array.from({ length: 5 }, dueUser));
+  let tries = 0;
+  await withMailer(async () => { tries++; throw new Error('ETIMEDOUT'); }, () => runDailyEmail(night));
+  assert.equal(tries, 2);
+  for (const u of all) assert.equal(await sentOn(u.id), null);
+  await withMailer(async () => {}, async () => { mailer.enabled = false; assert.deepEqual(await runDailyEmail(night), { sent: 0, failed: 0 }); });
+  assert.equal(await sentOn(all[0].id), null);
+  await withMailer(async () => {}, () => runDailyEmail(night));
+  for (const u of all) assert.equal(await sentOn(u.id), '2027-01-06');
+});
+
+test('nobody is deleted over a warning that never reached them', async () => {
+  const now = Date.now();
+  const u = await dueUser();
+  await prisma.$executeRaw`UPDATE notepad.activity SET last_seen_at = ${new Date(now - 31 * DAY)} WHERE user_id = ${u.id}::uuid`;
+  const warnedAt = async () => (await prisma.$queryRaw<{ w: Date | null }[]>`SELECT warned_at AS w FROM notepad.activity WHERE user_id = ${u.id}::uuid`)[0].w;
+  await withMailer(async () => { throw new Error('ETIMEDOUT'); }, () => runInactivity(new Date(now)));
+  assert.equal(await warnedAt(), null);
+  await withMailer(async () => { throw new Error('ETIMEDOUT'); }, () => runInactivity(new Date(now + 8 * DAY)));
+  assert.ok(await prisma.user.findUnique({ where: { id: u.id } }));
+  await runInactivity(new Date(now + 8 * DAY));                            // email is back: warned now, seven days from now
+  assert.ok(await warnedAt());
+  assert.ok(await prisma.user.findUnique({ where: { id: u.id } }));
+});
+
+test('the jobs endpoint answers before the scheduler hangs up, and one broken job leaves the others running', async () => {
+  const { answerWithin } = require('../src/routes/push.route');
+  const jobs = require('../src/notify/jobs');
+  const u = await dueUser();
+  // Always due, whatever the time this runs: a clock where it is late evening now.
+  const hour = new Date().getUTCHours();
+  const shift = ((22 - hour + 24 + 12) % 24) - 12;
+  const tz = `Etc/GMT${shift > 0 ? '-' : '+'}${Math.abs(shift)}`;
+  await prisma.$executeRaw`UPDATE notepad.activity SET tz = ${tz} WHERE user_id = ${u.id}::uuid`;
+  const slow = new Date();
+  slow.setUTCMinutes(45);                                                  // 22:45 there
+  let release = () => {};
+  const held = new Promise<void>(r => { release = r; });
+  const before = answerWithin.ms;
+  answerWithin.ms = 150;
+  await withMailer(async () => { await held; }, async () => {
+    const run = jobs.runJobs(slow);
+    const res = await send('/jobs/run', CRON, {});
+    assert.equal(res.status, 202);
+    assert.deepEqual(await res.json(), { ok: true, running: true });
+    release();
+    const done = await run;
+    assert.ok(done.emailed >= 1);
+    assert.deepEqual(done.errors, []);
+  });
+  answerWithin.ms = before;
+  await prisma.$executeRawUnsafe('ALTER TABLE notepad.push_subscriptions RENAME TO push_away');
+  try {
+    const broken = await send('/jobs/run', CRON, {});
+    assert.equal(broken.status, 503);
+    const body = await broken.json() as any;
+    assert.ok(body.errors.includes('reminder') && !body.errors.includes('email'));
+    assert.equal(JSON.stringify(body).includes('push_away'), false);       // no database details leave
+  } finally {
+    await prisma.$executeRawUnsafe('ALTER TABLE notepad.push_away RENAME TO push_subscriptions');
+  }
+});
+
+test('the relay: the secret in the header, a refused address told from a failure', async () => {
+  const { viaRelay, AddressRefused } = require('../src/notify/email');
+  let status = 200;
+  const seen: { auth?: string; body: any }[] = [];
+  const web = require('node:http').createServer((req: any, res: any) => {
+    let s = ''; req.on('data', (c: string) => { s += c; }); req.on('end', () => { seen.push({ auth: req.headers.authorization, body: JSON.parse(s) }); res.writeHead(status, { Location: 'http://127.0.0.1:9/' }).end('{}'); });
+  });
+  await new Promise<void>(r => web.listen(0, '127.0.0.1', r));
+  const relay = { url: `http://127.0.0.1:${web.address().port}/mail`, secret: CRON };
+  const mail = { to: 'a@example.com', subject: 'S', text: 'T' };
+  await viaRelay(mail, relay);
+  assert.deepEqual(seen[0], { auth: `Bearer ${CRON}`, body: mail });
+  status = 422; await assert.rejects(viaRelay(mail, relay), AddressRefused);
+  status = 502; await assert.rejects(viaRelay(mail, relay), /502/);
+  status = 401; await assert.rejects(viaRelay(mail, relay), /CRON_SECRET/);
+  status = 307; await assert.rejects(viaRelay(mail, relay));               // never follows the secret elsewhere
+  web.close();
+});
+
+test('food search gives saturated fat when it is known, null when not, and works without its table', async () => {
+  const { token } = await newUser();
+  const tag = `zq${uuid().slice(0, 6)}`;
+  const [a, b] = await Promise.all(['one', 'two'].map(n => prisma.food.create({ data: { name: `${tag} ${n}`, caloriesPer100g: 100, protein: 1, carbs: 1, fat: 10, fibre: 2, source: 'test' } })));
+  try {
+    await prisma.$executeRaw`INSERT INTO notepad.food_details VALUES (${a.id}, 4.5)`;
+    const { results } = await ok(send(`/foods/search?fast=1&q=${tag}`, token));
+    assert.deepEqual(results.map((r: any) => [r.name, r.fibre, r.saturated]).sort(), [[`${tag} one`, 2, 4.5], [`${tag} two`, 2, null]]);
+    await prisma.$executeRawUnsafe('ALTER TABLE notepad.food_details RENAME TO food_away');
+    try {
+      const again = await ok(send(`/foods/search?fast=1&q=${tag}%20one`, token));
+      assert.equal(again.results[0].saturated, null);
+    } finally { await prisma.$executeRawUnsafe('ALTER TABLE notepad.food_away RENAME TO food_details'); }
+  } finally {
+    await prisma.food.deleteMany({ where: { id: { in: [a.id, b.id] } } });
+  }
+});

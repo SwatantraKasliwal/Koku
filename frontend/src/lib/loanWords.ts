@@ -7,15 +7,31 @@ import type { LoanKind } from './types.ts';
 
 type Phrases = Record<LoanKind, string>;
 
+/**
+ * Everyday words for moving money. They tell of a loan only when a person is named with
+ * them ("sent 500 to Rahul"), and not for a bill or a salary: see weakFits in loans.ts.
+ */
+const WEAK: Phrases = {
+  lent: `sent, sent to, sent … to, transferred, transferred to, transferred … to, transfer … to, given, given … to, give … to, loan … to, advance to, advance … to,
+    credit to, credit … to, credited … to, paid for, paid … for, received … from me`,
+  borrowed: `took, need to give, need to give … to, have to give, have to give … to, must give … to, to give … to, need to pay, need to pay … to, have to pay, have to pay … to,
+    loan … from, credit from, credit … from, advance from, advance … from, debt … to`,
+  got_back: `received from, received … from, recieved from, recieved … from, got from, got … from, paid me, paid … to me`,
+  paid_back: `paid, paid to, paid … to`,
+};
+
 const LANGUAGES: Record<string, Phrases> = {
   english: {
-    lent: `lent, lend, lending, lent to, lend to, loaned, loaned to, loan to, loan given, gave loan, gave … loan, gave … as loan, given loan,
+    lent: `lent, lend, lending, lended, lented, lent out, loned, handed … to, advanced … to, gave … on credit, borowed from me, borrowed by,
+      owes us, has to give me, have to give me, needs to give me, will give me, should give me, must give me, has to pay me, have to pay me, needs to pay me, will pay me,
+      should pay me, has to return me, will return me, yet to pay me, yet to give me, pending from, due from, balance from, to take from, need to take from, have to take from, have to get from, need to get from, lent to, lend to, loaned, loaned to, loan to, loan given, gave loan, gave … loan, gave … as loan, given loan,
       gave, gave to, given to, advanced to, gave advance, owes me, owe me, owed by, owes, to receive from, yet to receive from, to get from, to collect from,
       receivable from, receivable, borrowed from me, borrowed … from me, took … from me, iou from, spotted, fronted`,
-    borrowed: `borrowed, borrow, borrowing, borrowed from, loan from, loan taken, took loan, took a loan, took … loan, taken loan, took … from, taken from,
+    borrowed: `borrowed, borrow, borrowing, borowed, borrwed, borrowd, barrowed, borow, took … on credit, sent me, transferred me, gave me, gave … to me, sent … to me, transferred … to me, handed me,
+      debt to, need to return, have to return, must return, need to repay, have to repay, yet to pay to, pending to, borrowed from, loan from, loan taken, took loan, took a loan, took … loan, taken loan, took … from, taken from,
       owe, i owe, owed to, owing to, payable to, payable, to pay back, need to pay back, have to pay back, must pay back, lent me, loaned me, lent … to me,
       gave me … loan, gave me … as loan, in debt to, indebted to, iou to, iou`,
-    got_back: `got back, got … back, received back, received … back, paid me back, paid me … back, paid … back to me, repaid me, returned me, returned my,
+    got_back: `got back, recieved back, recieved … back, collected … from, recovered … from, returned … by, repaid … by, got … back, received back, received … back, paid me back, paid me … back, paid … back to me, repaid me, returned me, returned my,
       returned … to me, gave me back, gave me … back, gave … back to me, repaid by, returned by, recovered from, recovered, collected from, settled by, cleared by`,
     paid_back: `paid back, paid … back, paid back to, repaid, repaid to, repay, repayment, repayment to, returned, returned to, returned … to, gave back, gave … back,
       settled with, settled … with, settled up with, repaid … loan, returned … loan, paid … loan, cleared loan, cleared … loan, cleared debt, cleared dues, paid off, loan paid, loan repaid`,
@@ -272,7 +288,7 @@ export function fold(s: string): string {
     .replace(/[łøđıßæœ’‘]/g, c => ({ ł: 'l', ø: 'o', đ: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe' })[c] ?? "'");
 }
 
-export interface Phrase { kind: LoanKind; find: RegExp; length: number; parts: string[] }
+export interface Phrase { kind: LoanKind; /** Needs a person beside it to count. */ weak?: boolean; find: RegExp; length: number; parts: string[] }
 
 /** Written without spaces between words, so a phrase may sit anywhere. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
@@ -280,10 +296,10 @@ const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script
 const EXACT_END = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]$/u;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ +/g, '\\s+');
 
-export const PHRASES: Phrase[] = Object.values(LANGUAGES)
-  .flatMap(l => (Object.entries(l) as [LoanKind, string][]).flatMap(([kind, list]) => list.split(',').map(p => ({ kind, parts: p.split('…').map(x => fold(x).trim().replace(/\s+/g, ' ')) }))))
-  .map(({ kind, parts }) => {
+export const PHRASES: Phrase[] = [...Object.values(LANGUAGES), WEAK]
+  .flatMap(l => (Object.entries(l) as [LoanKind, string][]).flatMap(([kind, list]) => list.split(',').map(p => ({ kind, weak: l === WEAK, parts: p.split('…').map(x => fold(x).trim().replace(/\s+/g, ' ')) }))))
+  .map(({ kind, weak, parts }) => {
     const one = (p: string) => (UNSPACED.test(p) ? escape(p) : `(?<![\\p{L}\\p{M}\\p{N}])${escape(p)}${EXACT_END.test(p) ? '(?![\\p{L}\\p{M}])' : ''}`);
-    return { kind, parts, length: parts.join('').length + (parts.length - 1) / 2, find: new RegExp(parts.map(one).join('.*?'), 'u') };
+    return { kind, weak, parts, length: parts.join('').length + (parts.length - 1) / 2, find: new RegExp(parts.map(one).join('.*?'), 'u') };
   })
   .sort((a, b) => b.length - a.length);

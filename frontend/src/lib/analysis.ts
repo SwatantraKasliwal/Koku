@@ -1,8 +1,9 @@
 import { daysOfMonth } from './dates.ts';
+import type { DayTotal } from './nutrition.ts';
 import type { Macros } from './types.ts';
 
 /** What the analysis needs to know about a day. */
-export interface DayFigures { total: Macros; targets: Macros | null }
+export interface DayFigures { total: Macros & Partial<DayTotal>; targets: Macros | null }
 
 export type Verdict = 'within' | 'over' | 'fast' | 'missed' | 'open' | 'future' | 'before';
 
@@ -15,6 +16,8 @@ export interface MonthFigures {
   missed: number;
   /** Per logged day. */
   average: Macros;
+  /** Of the same days. unsplit: fat whose kind isn't known. */
+  finer: { fibre: number; sat: number; unsat: number; unsplit: number };
   averageTarget: Macros | null;
   /** Calories above target, averaged over the days that were over. */
   overBy: number;
@@ -57,6 +60,7 @@ export function monthFigures(all: ReadonlyMap<string, DayFigures>, month: string
   return {
     days, logged: logged.length, over: over.length, within: is('within').length, missed: is('missed').length, fasted: is('fast').length,
     average: macros(d => d.total),
+    finer: { fibre: mean(d => d.total.fibre ?? 0), sat: mean(d => d.total.sat ?? 0), unsat: mean(d => d.total.unsat ?? 0), unsplit: mean(d => d.total.unsplit ?? 0) },
     averageTarget: averageTarget.cal > 0 ? averageTarget : null,
     overBy: over.length ? Math.round(over.reduce((s, d) => s + d.cal - d.target, 0) / over.length) : 0,
     highest: logged.reduce<MonthFigures['highest']>((top, d) => (!top || d.cal > top.cal ? { date: d.date, cal: d.cal } : top), null),

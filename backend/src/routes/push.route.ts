@@ -59,12 +59,21 @@ function cronAllowed(req: Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Schedulers hang up after about 30 seconds and count that as a failure (cron-job.org). */
+export const answerWithin = { ms: 20_000 };
+
 export const jobs = Router();
 jobs.post('/run', async (req: Request, res: Response) => {
   if (!env.CRON_SECRET) return res.status(404).json({ error: 'Not enabled' });
   if (!cronAllowed(req)) return res.status(401).json({ error: 'Unauthorized' });
   try {
-    res.json({ ok: true, ...(await runJobs()) as object });
+    let timer: NodeJS.Timeout | undefined;
+    const slow = new Promise<null>(resolve => { timer = setTimeout(resolve, answerWithin.ms, null); });
+    const result = await Promise.race([runJobs(), slow]);
+    clearTimeout(timer);
+    // Still busy: it carries on after this answer.
+    if (!result) return res.status(202).json({ ok: true, running: true });
+    res.status(result.errors.length ? 503 : 200).json({ ok: !result.errors.length, ...result });
   } catch (err) {
     console.error('[jobs/run]', err);
     res.status(503).json({ error: 'Jobs failed' });

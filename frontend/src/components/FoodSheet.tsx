@@ -6,6 +6,7 @@ import {
   exactFood, gramsFor, inUnit, isWeight, lineText, MEASURE_CHOICES, mergePortions, ownFoods, parseLine, sameDish, startAmount, weighsIn, type Amount, type Food,
 } from '@/lib/foodLine';
 import { useSuggestions } from '@/lib/foodSearch';
+import { completed } from '@/lib/foodDetails';
 import { ensurePage } from '@/lib/notes';
 import { scale } from '@/lib/nutrition';
 import { insert, remove, restore, update, useRows } from '@/lib/store';
@@ -15,13 +16,13 @@ import FoodSuggestions from './FoodSuggestions';
 import { Select } from './Pickers';
 import { Choices, Field, NumberField, Sheet } from './ui';
 
-const EMPTY: Macros = { cal: NaN, protein: NaN, carbs: NaN, fat: NaN };
-const NOT_YET = { foodName: null, grams: null, per100: null, calories: null, protein: null, carbs: null, fat: null, status: 'pending' as const };
+const EMPTY: Macros = { cal: NaN, protein: NaN, carbs: NaN, fat: NaN, fibre: null, sat: null };
+const NOT_YET = { foodName: null, grams: null, per100: null, calories: null, protein: null, carbs: null, fat: null, fibre: null, sat: null, status: 'pending' as const };
 const PORTIONS = { fine: [50, 100, 150, 200, 250], oz: [1, 2, 4, 6, 8], other: [0.5, 1, 2, 3, 4] };
 
 const toMacros = (per100: Macros, grams: number): Macros => {
   const s = scale(per100, grams);
-  return { cal: s.calories, protein: s.protein, carbs: s.carbs, fat: s.fat };
+  return { cal: s.calories, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre, sat: s.sat };
 };
 
 /** `onDone`: the line was written, as against the sheet being put away. */
@@ -46,15 +47,16 @@ export default function FoodSheet(props: Props) {
       return {
         name: e.foodName ?? p.name, amount, per100: e.per100,
         grams: e.grams ?? gramsFor(p, exactFood(p.name, own) ?? {}),
-        line: e.status === 'ok' ? { cal: e.calories ?? 0, protein: e.protein ?? 0, carbs: e.carbs ?? 0, fat: e.fat ?? 0 } : EMPTY,
+        line: e.status === 'ok' ? { cal: e.calories ?? 0, protein: e.protein ?? 0, carbs: e.carbs ?? 0, fat: e.fat ?? 0, fibre: e.fibre, sat: e.sat } : EMPTY,
       };
     }
     const typed = parseLine(props.text).name;
     const amount = startAmount(props.text, props.food, weighsIn(own));
     const grams = gramsFor({ ...amount, name: '' }, props.food ?? {});
+    const per100 = props.food && completed(props.food.name, props.food.per100);
     return {
       name: props.food?.name ?? typed.charAt(0).toUpperCase() + typed.slice(1), amount, grams,
-      per100: props.food?.per100 ?? null, line: props.food ? toMacros(props.food.per100, grams) : EMPTY,
+      per100, line: per100 ? toMacros(per100, grams) : EMPTY,
     };
   });
   const [name, setName] = useState(start.name);
@@ -81,17 +83,19 @@ export default function FoodSheet(props: Props) {
     weigh(Math.round((next.qty || 0) * one * 100) / 100);
   };
   const use = (f: Food) => {
-    const one = weightOf(amount.unit, f);
-    setName(f.name); setFood(f); setPer100(f.per100); setEach(one); weigh(Math.round((amount.qty || 0) * one * 100) / 100, f.per100);
+    const one = weightOf(amount.unit, f), per100 = completed(f.name, f.per100);
+    setName(f.name); setFood(f); setPer100(per100); setEach(one); weigh(Math.round((amount.qty || 0) * one * 100) / 100, per100);
     setSearching(false); setError(null);
   };
   const setMacro = (k: keyof Macros, v: number) => {
-    const next = { ...line, [k]: v };
+    // Emptied, these two are unknown; the others are none. More or less fat keeps its make-up.
+    const next = { ...line, [k]: (k === 'fibre' || k === 'sat') && Number.isNaN(v) ? null : v };
+    if (k === 'fat' && line.sat != null && line.fat > 0) next.sat = Math.round((line.sat / line.fat) * (v || 0) * 100) / 100;
     setLine(next);
     setError(null);
     if (grams > 0) {
       const each = (n: number) => Math.round(((n || 0) / grams) * 100 * 1000) / 1000;
-      setPer100({ cal: each(next.cal), protein: each(next.protein), carbs: each(next.carbs), fat: each(next.fat) });
+      setPer100({ cal: each(next.cal), protein: each(next.protein), carbs: each(next.carbs), fat: each(next.fat), fibre: next.fibre == null ? null : each(next.fibre), sat: next.sat == null ? null : each(next.sat) });
     }
   };
 
@@ -100,9 +104,10 @@ export default function FoodSheet(props: Props) {
     const dish = name.trim().slice(0, 160);
     if (!dish) return setError('Enter the name of the dish.');
     if (!(amount.qty > 0) || !(grams > 0)) return setError('Enter a quantity.');
+    if ((line.sat ?? 0) > (line.fat || 0) + 0.05) return setError('Saturated fat is part of the fat, so it can’t be more than it.');
     const text = lineText(amount, dish);
     const known = Number.isFinite(line.cal);
-    const portion = { text, grams, per100, calories: line.cal, protein: line.protein || 0, carbs: line.carbs || 0, fat: line.fat || 0 };
+    const portion = { text, grams, per100, calories: line.cal, protein: line.protein || 0, carbs: line.carbs || 0, fat: line.fat || 0, fibre: line.fibre ?? null, sat: line.sat ?? null };
 
     if (entry) {
       update('food_entries', entry.id, known ? { ...portion, foodName: dish, status: 'ok' } : { ...NOT_YET, text });
@@ -110,10 +115,10 @@ export default function FoodSheet(props: Props) {
       const same = known ? sameDish(props.today, dish) : undefined;
       if (same) {
         const merged = mergePortions(same, portion, same.foodName ?? dish);
-        const { text, grams, per100, calories, protein, carbs, fat } = same;
+        const { text, grams, per100, calories, protein, carbs, fat, fibre, sat } = same;
         update('food_entries', same.id, merged);
         showToast(`Added to ${same.foodName ?? dish}: now ${merged.text.slice(0, merged.text.length - (same.foodName ?? dish).length).trim()}`,
-          () => update('food_entries', same.id, { text, grams, per100, calories, protein, carbs, fat }));
+          () => update('food_entries', same.id, { text, grams, per100, calories, protein, carbs, fat, fibre, sat }));
       } else {
         insert('food_entries', { noteId: ensurePage('calorie', props.date), ...(known ? { ...portion, foodName: dish, status: 'ok' as const } : { ...NOT_YET, text }) });
       }
@@ -186,6 +191,20 @@ export default function FoodSheet(props: Props) {
                 <span className="mt-1 block text-[13px] text-muted">{short}</span>
               </label>
             ))}
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {([['fibre', 'Fibre', 'Fibre (g)'], ['sat', 'Saturated fat', 'Saturated fat (g)']] as const).map(([k, short, label]) => (
+              <label key={k} className="block text-center">
+                <NumberField className="field !px-1 text-center font-medium tabular-nums" aria-label={label} value={line[k] ?? NaN} placeholder="–" onChange={v => setMacro(k, v)} />
+                <span className="mt-1 block text-[13px] leading-tight text-muted">{short}</span>
+              </label>
+            ))}
+            <div className="text-center">
+              <output aria-label="Unsaturated fat (g)" className="flex h-11 items-center justify-center font-medium tabular-nums">
+                {line.sat == null || !Number.isFinite(line.fat) ? '–' : Math.max(0, Math.round((line.fat - line.sat) * 10) / 10)}
+              </output>
+              <span className="mt-1 block text-[13px] leading-tight text-muted">Unsaturated fat</span>
+            </div>
           </div>
         </fieldset>
         {error && <p role="alert" className="text-sm text-bad">{error}</p>}

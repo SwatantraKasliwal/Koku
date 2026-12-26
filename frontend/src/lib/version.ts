@@ -6,6 +6,17 @@ export const APP_NAME = 'Koku';
  */
 export const RELEASES: { version: string; notes: string[] }[] = [
   {
+    version: '2.2.0',
+    notes: [
+      'Notes about money show each person’s total at the top, the same figure as in Money, and the day of each entry at the right of its line.',
+      'Many more ways to write it are understood: sent, paid, received, given, took, “has to give me”, “need to pay” and common misspellings, as long as a person is named.',
+      'The number of a list (“3. Borrowed 50 from Ayush”) is no longer taken for the amount.',
+      'Calories count fibre, and split fat into saturated and unsaturated, for each dish, the day and the month. Dishes you logged before are filled in too.',
+      'Food search asks the public food databases straight from your device, so it works while our server wakes up. The server is the backup.',
+      'The 10:30 pm email arrives again, and one that can’t be sent is tried again the same night.',
+    ],
+  },
+  {
     version: '2.1.0',
     notes: [
       'Papers: choose the page Koku is written on. Minimal White, Old Paper, Notebook, Dot Grid, Vintage Diary, Sage Green, Soft Lavender, Midnight, or the Koku default.',

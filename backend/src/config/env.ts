@@ -31,6 +31,9 @@ const schema = z
     SMTP_USER:        opt(z.string()),       // e.g. koku.reminders@gmail.com
     SMTP_PASS:        opt(z.string()),       // Gmail: a 16-letter app password, not the account password
     EMAIL_FROM:       opt(z.string()),       // e.g. "Koku <koku.reminders@gmail.com>"; SMTP default: SMTP_USER
+    // Where the web app sends email for this server, on hosts that close the mail ports. On
+    // Render it is APP_URL/mail unless set; "off" there means SMTP from here (a paid instance).
+    MAIL_RELAY_URL:   opt(z.union([z.literal('off'), z.url({ protocol: /^https?$/ })])),
     // The app's address, for links in emails. Defaults to the first CLIENT_URL.
     APP_URL:          opt(z.string()),
     // Lets an outside scheduler run the jobs (POST /api/jobs/run) on hosts that sleep when idle.
@@ -62,5 +65,11 @@ export const env = parsed.data;
 export const allowedOrigins = env.CLIENT_URL.split(',').map(o => o.trim()).filter(Boolean);
 
 export const pushEnabled = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
-export const emailEnabled = Boolean(env.SMTP_USER && env.SMTP_PASS);
-export const appUrl = env.APP_URL ?? allowedOrigins[0] ?? 'http://localhost:3000';
+export const smtpEnabled = Boolean(env.SMTP_USER && env.SMTP_PASS);
+export const appUrl = (env.APP_URL ?? allowedOrigins[0] ?? 'http://localhost:3000').replace(/\/+$/, '');
+
+/** Render sets RENDER on its servers; its free ones can't reach a mail server. */
+const relayUrl = env.MAIL_RELAY_URL === 'off' ? undefined
+  : env.MAIL_RELAY_URL ?? (process.env.RENDER && appUrl.startsWith('https://') ? `${appUrl}/mail` : undefined);
+export const mailRelay = relayUrl && env.CRON_SECRET ? { url: relayUrl, secret: env.CRON_SECRET } : null;
+export const emailEnabled = Boolean(mailRelay) || smtpEnabled;
